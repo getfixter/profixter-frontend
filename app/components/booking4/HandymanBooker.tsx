@@ -18,7 +18,11 @@ import { trackEvent, trackInitiateCheckout } from "@/lib/analytics";
 import {
   EMPTY_HANDYMAN_DRAFT,
   clearHandymanDraft,
+  cameBack,
   loadHandymanDraft,
+  loadOwnHomeDraft,
+  markHomeDraft,
+  replaceHandymanDraft,
   loadHandymanPhotos,
   newClientRequestId,
   saveHandymanDraft,
@@ -187,19 +191,39 @@ export default function HandymanBooker({
   };
   const rootRef = useRef<HTMLDivElement>(null);
 
+  /*
+   * The homepage booker opens empty (2026-11-22): the stored draft is often the
+   * welcome flow's (same key) or a visit from hours ago, which reopened it on
+   * Step 4 with an old time. Until its first answer, storage still holds that
+   * older draft, so the first save replaces it rather than merging into it (an
+   * old hold, home or time must not come back on /book/handyman after sign-in).
+   * Handed over from the Free Visit tab, or a return to this tab's own answers
+   * (browser Back, reload), it picks the draft up as before.
+   */
+  const homeFresh = useRef(embedded && !fromFreeVisit);
+  const persist = useCallback(
+    (whole: HandymanDraft) => {
+      const at = homeFresh.current ? replaceHandymanDraft(whole) : saveHandymanDraft(whole);
+      homeFresh.current = false;
+      if (embedded) markHomeDraft(at);
+    },
+    [embedded]
+  );
+
   const update = useCallback((patch: Partial<HandymanDraft>) => {
     setDraft((prev) => {
       const next = { ...prev, ...patch };
-      saveHandymanDraft(next);
+      persist(next);
       return next;
     });
-  }, []);
+  }, [persist]);
 
   /* Restore the draft (and its photos) once. */
   useEffect(() => {
     let alive = true;
     (async () => {
-      const saved = loadHandymanDraft();
+      const saved = !embedded || fromFreeVisit ? loadHandymanDraft() : cameBack() ? loadOwnHomeDraft() : null;
+      if (saved) homeFresh.current = false;
       const savedPhotos = saved?.photoCount ? await loadHandymanPhotos() : [];
       if (!alive) return;
       if (saved) {
@@ -238,9 +262,21 @@ export default function HandymanBooker({
   }, []);
 
   useEffect(() => {
-    if (ready) void saveHandymanPhotos(photos);
-    if (ready) saveHandymanDraft({ photoCount: photos.length });
-  }, [photos, ready]);
+    if (!ready) return;
+    // A fresh homepage booker leaves the stored draft (and its photos) alone until they add something.
+    if (homeFresh.current) {
+      if (!photos.length) return;
+      setDraft((prev) => {
+        const next = { ...prev, photoCount: photos.length };
+        persist(next);
+        return next;
+      });
+    } else {
+      const at = saveHandymanDraft({ photoCount: photos.length });
+      if (embedded) markHomeDraft(at);
+    }
+    void saveHandymanPhotos(photos);
+  }, [photos, ready, persist, embedded]);
 
   /*
    * The option, plan and billing they chose live in the draft too. They are
@@ -280,10 +316,10 @@ export default function HandymanBooker({
       setDraft((prev) => {
         if (prev.date === w.date && prev.time === w.time) return prev;
         const next = { ...prev, date: w.date, time: w.time, timeConfirmed: false };
-        saveHandymanDraft(next);
+        persist(next);
         return next;
       }),
-    []
+    [persist]
   );
 
   /* Where to start once we know who they are. */
@@ -348,7 +384,10 @@ export default function HandymanBooker({
   useEffect(() => {
     if (!user || draft.addressId || useNewAddress || !homes.length) return;
     const match = draft.address ? homes.find((h) => sameAddress(h, draft.address || {})) : null;
-    update({ addressId: (match || homes[0])._id });
+    const addressId = (match || homes[0])._id;
+    // A fresh homepage booker only shows the pick; it is saved with their first answer (persist).
+    if (homeFresh.current) setDraft((prev) => ({ ...prev, addressId }));
+    else update({ addressId });
   }, [user, homes, draft.addressId, draft.address, useNewAddress, update]);
 
   const goStep2 = () => {
@@ -440,7 +479,7 @@ export default function HandymanBooker({
   };
 
   const signIn = (mode: "signin" | "signup") => {
-    saveHandymanDraft({ ...draft });
+    persist({ ...draft });
     trackEvent("handyman_auth_started", { mode });
     router.push(`/${mode}?next=${encodeURIComponent("/book/handyman")}&intent=handyman`);
   };

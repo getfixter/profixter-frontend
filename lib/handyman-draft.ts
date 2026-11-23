@@ -106,12 +106,72 @@ export function loadHandymanDraft(): HandymanDraft | null {
   }
 }
 
-export function saveHandymanDraft(draft: Partial<HandymanDraft>) {
+export function saveHandymanDraft(draft: Partial<HandymanDraft>): number {
+  const updatedAt = Date.now();
   try {
     const current = loadHandymanDraft() || EMPTY_HANDYMAN_DRAFT;
-    localStorage.setItem(KEY, JSON.stringify({ ...current, ...draft, updatedAt: Date.now() }));
+    localStorage.setItem(KEY, JSON.stringify({ ...current, ...draft, updatedAt }));
   } catch {
     /* private mode or full storage: the draft is lost, the page still works */
+  }
+  return updatedAt;
+}
+
+/**
+ * Write the whole draft, dropping whatever was stored before (no merge). For a
+ * fresh start that must not inherit an older draft's time, hold or home: the
+ * homepage booker's first answer, and the Free Visit handing over what was typed.
+ */
+export function replaceHandymanDraft(draft: Partial<HandymanDraft>): number {
+  const updatedAt = Date.now();
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...EMPTY_HANDYMAN_DRAFT, ...draft, updatedAt }));
+  } catch {
+    /* ignore */
+  }
+  return updatedAt;
+}
+
+/*
+ * The homepage booker (2026-11-22). Every fresh homepage visit opens it empty
+ * on Step 1: the stored draft may be the welcome flow's (same key) or a visit
+ * from hours ago. Coming back in the same tab (browser Back, or a reload) to
+ * answers the homepage booker wrote itself brings them back. This tab's mark
+ * is the updatedAt of the homepage's last write, so a later write by the
+ * welcome flow or /book/handyman no longer matches.
+ */
+const HOME_MARK = "pf_handyman_home_wrote";
+
+export function markHomeDraft(updatedAt: number) {
+  try {
+    sessionStorage.setItem(HOME_MARK, String(updatedAt));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** The stored draft, if this tab's homepage booker wrote it last. */
+export function loadOwnHomeDraft(): HandymanDraft | null {
+  const saved = loadHandymanDraft();
+  try {
+    const mark = Number(sessionStorage.getItem(HOME_MARK) || 0);
+    return saved && mark > 0 && saved.updatedAt === mark ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+let lastPopstate = 0;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (lastPopstate = Date.now()));
+
+/** This page view is a return (browser Back/Forward or a reload), not a fresh visit. */
+export function cameBack(): boolean {
+  if (Date.now() - lastPopstate < 4000) return true;
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    return Boolean(nav && (nav.type === "back_forward" || nav.type === "reload") && performance.now() < 15000);
+  } catch {
+    return false;
   }
 }
 

@@ -10,7 +10,7 @@ import { trackEvent } from "@/lib/analytics";
 import { getAttribution, getFbCookies, newEventId, trackLead, trackStep } from "@/lib/meta";
 import { oaiqLead } from "@/lib/chatgpt-ads";
 import { BUSINESS_PHONE_DISPLAY } from "@/lib/seo";
-import { saveHandymanDraft, saveHandymanPhotos } from "@/lib/handyman-draft";
+import { replaceHandymanDraft, saveHandymanPhotos } from "@/lib/handyman-draft";
 import SlotPicker, { formatWhen } from "./SlotPicker";
 import PhotoPicker from "./PhotoPicker";
 import { afterLayout, revealFirstError, scrollBehavior } from "@/lib/form-guide";
@@ -311,7 +311,8 @@ export default function FreeVisitForm({ embedded = false, onNeedHandyman }: { em
   /* "I Need a Handyman Instead": everything typed goes with them. */
   const switchToHandyman = async () => {
     trackEvent("free_visit_switched_to_handyman", {});
-    saveHandymanDraft({
+    // The whole draft: an older one's hold, home or pending booking must not come along (2026-11-22).
+    replaceHandymanDraft({
       task: note.trim(),
       address: address?.line1 ? { line1: address.line1, unit: address.unit, city: address.city, state: address.state || "NY", zip: address.zip, placeId: address.placeId, lat: address.lat, lng: address.lng } : null,
       date: when.date,
