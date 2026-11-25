@@ -316,7 +316,14 @@ export function CustomerProfile({ id }: { id: string }) {
 
         <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="Customer actions" data-profile-actions="">
           <ActionButton label="Call" icon={<PhoneIcon aria-hidden="true" />} href={phone ? `tel:${telHref(phone)}` : undefined} disabled={!phone} data="call" />
-          <ActionButton label="Text" icon={<ChatBubbleLeftIcon aria-hidden="true" />} href={phone && !stopped ? `sms:${telHref(phone)}` : undefined} disabled={!phone || stopped} data="text" />
+          {/* With Communications access, Text opens the Profixter inbox (sent from a Profixter number, kept in history); otherwise the phone's own Messages app. */}
+          <ActionButton
+            label="Text"
+            icon={<ChatBubbleLeftIcon aria-hidden="true" />}
+            href={phone && !stopped ? (can(user, PERM.COMMS_SEND) ? `/admin/communications?tab=inbox&new=${encodeURIComponent(id)}` : `sms:${telHref(phone)}`) : undefined}
+            disabled={!phone || stopped}
+            data="text"
+          />
           <ActionButton label="Email" icon={<EnvelopeIcon aria-hidden="true" />} href={c.email ? `mailto:${c.email}` : undefined} disabled={!c.email} data="email" />
           <ActionButton label="Copy" icon={<DocumentDuplicateIcon aria-hidden="true" />} onClick={() => setCopyOpen(true)} disabled={!copyItems.length} buttonRef={copyRef} data="copy" />
           <ActionButton label="Visit" icon={<CalendarDaysIcon aria-hidden="true" />} onClick={a.createVisit ? () => setSheet({ kind: "visit" }) : undefined} disabled={!a.createVisit} data="new-visit" />

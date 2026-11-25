@@ -25,6 +25,10 @@ export const PERM = {
   LEADS_MANAGE: "leads.manage",
   PROJECTS_MANAGE: "projects.manage",
   COMMUNICATIONS_MANAGE: "communications.manage",
+  /* The shared text inbox (BackEnd routes/adminComms.js): read, reply, prepare bulk texts. */
+  COMMS_READ: "comms.read",
+  COMMS_SEND: "comms.send",
+  COMMS_BULK: "comms.bulk",
   RECENT_WORK_MANAGE: "recentWork.manage",
   PROMOTION_MANAGE: "promotion.manage",
   BLACKLIST_MANAGE: "blacklist.manage",

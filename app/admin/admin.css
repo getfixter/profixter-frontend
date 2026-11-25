@@ -694,3 +694,67 @@ html[data-keyboard="open"] .adm-toasts { bottom: calc(var(--kb-inset, 0px) + 12p
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ---- Communications inbox (app/components/admin/comms) -------------------
+ * The inbox fills the screen between the header and the tab bar, so the list
+ * and the thread scroll on their own and the composer stays visible. With the
+ * keyboard open (KeyboardAware: data-keyboard, --kb-inset) the tab bar steps
+ * aside and the inbox stops above the keyboard on iPhone and Android alike.
+ * Phones show the list OR the thread; desktop shows list | thread | details.
+ */
+html[data-cx-full] .adm-main {
+  padding-bottom: 0;
+  padding-top: 8px;
+  max-width: none;
+}
+.cx-root--inbox .cx-tabs { margin-bottom: 8px; }
+.cx-inbox {
+  /* --cx-top is measured by the inbox (Inbox.tsx); this is only the first-paint estimate. */
+  --cx-top: calc(var(--adm-header-h) + var(--adm-safe-top) + 8px + 56px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: calc(100dvh - var(--cx-top) - var(--adm-nav-h) - var(--adm-safe-bottom));
+  margin-inline: calc(var(--adm-gutter) * -1);
+  border-top: 1px solid var(--adm-line);
+  background: var(--adm-surface);
+  overflow: hidden;
+}
+html[data-keyboard="open"] .cx-inbox {
+  height: calc(100dvh - var(--cx-top) - var(--kb-inset, 0px));
+}
+.cx-inbox .cx-thread-pane,
+.cx-inbox .cx-details-pane { display: none; }
+.cx-inbox--thread .cx-list { display: none; }
+.cx-inbox--thread .cx-thread-pane { display: block; }
+.cx-inbox .cx-back { display: inline-flex; }
+@media (min-width: 1024px) and (min-height: 501px) {
+  .cx-inbox {
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+    height: calc(100dvh - var(--cx-top) - 16px);
+    margin-inline: 0;
+    border: 1px solid var(--adm-line);
+    border-radius: var(--adm-radius-md, 12px);
+  }
+  .cx-inbox--details { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr) 320px; }
+  .cx-inbox .cx-list,
+  .cx-inbox--thread .cx-list { display: flex; }
+  .cx-inbox .cx-thread-pane { display: block; }
+  .cx-inbox--details .cx-details-pane { display: block; }
+  .cx-inbox .cx-back { display: none; }
+}
+@media (max-height: 500px), (pointer: coarse) and (max-width: 1023px) {
+  .cx-inbox { height: calc(100dvh - var(--cx-top) - var(--adm-nav-h) - var(--adm-safe-bottom)); }
+  html[data-keyboard="open"] .cx-inbox { height: calc(100dvh - var(--cx-top) - var(--kb-inset, 0px)); }
+}
+.cx-highlight > div { animation: cx-flash 2.4s ease-out; border-radius: 16px; }
+@keyframes cx-flash {
+  0%, 30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--adm-accent) 45%, transparent); }
+  100% { box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cx-highlight > div { animation: none; outline: 2px solid var(--adm-accent); }
+}
+
+@media (max-width: 1023px) {
+  .cx-root--thread .cx-tabs { display: none; }
+}

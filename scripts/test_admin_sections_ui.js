@@ -260,7 +260,7 @@ async function overflow(page) {
 
 const SECTIONS = [
   { id: "overview", route: "/admin/overview", ready: ".ov-num", user: OWNER, dataText: /Active members|Customer funnel/i },
-  { id: "communications", route: "/admin/communications", ready: "[data-template]", user: OWNER, dataText: /Booking confirmed/ },
+  { id: "communications", route: "/admin/communications?tab=templates", ready: "[data-template]", user: OWNER, dataText: /Booking confirmed/ },
   { id: "tips", route: "/admin/tips", ready: "[data-tips]", user: OWNER, dataText: /Field Fixter/ },
   { id: "team", route: "/admin/team", ready: "[data-employee]", user: OWNER, dataText: /Second Fixter/ },
   { id: "recent-work", route: "/admin/recent-work", ready: "img", user: OWNER, dataText: /Kitchen p1/ },
@@ -321,7 +321,7 @@ const VIEWPORTS = [
       return null;
     };
     const { ctx, page, errors } = await open(browser, { user: OWNER, override: malformed, width: 390, height: 844 });
-    await go(page, "/admin/communications", "[data-template]");
+    await go(page, "/admin/communications?tab=templates", "[data-template]");
     check("malformed: template rows still render", (await page.locator("[data-template]").count()) >= 3);
     check("malformed: review summary renders with nulls", (await page.locator("[data-review-summary]").count()) === 1);
     await page.locator("input[type=search]").first().fill("broken");
@@ -344,7 +344,7 @@ const VIEWPORTS = [
   {
     console.log("\n--- communications: settings, SMS log ---");
     const { ctx, page, errors, api } = await open(browser, { user: OWNER, width: 1440, height: 900 });
-    await go(page, "/admin/communications", "[data-template]");
+    await go(page, "/admin/communications?tab=templates", "[data-template]");
     await page.locator("[data-template=booking_confirmed] button[aria-expanded]").click();
     await page.getByRole("button", { name: "Settings" }).click();
     await page.waitForSelector("[data-settings-panel]", { timeout: 5000 }).catch(() => {});
@@ -383,7 +383,7 @@ const VIEWPORTS = [
     await ctx.close();
 
     const field = await open(browser, { user: { ...OWNER, role: "employee", employeePosition: null, isActive: true, permissions: ["communications.manage"] }, width: 1440, height: 900 });
-    await go(field.page, "/admin/communications", "[data-template]");
+    await go(field.page, "/admin/communications?tab=templates", "[data-template]");
     check("a non-owner with Communications does not get the SMS log tab", (await field.page.getByRole("tab", { name: "SMS log" }).count()) === 0);
     await field.ctx.close();
   }
@@ -398,7 +398,7 @@ const VIEWPORTS = [
     const act = api.filter((a) => a.path === "/api/admin/activity-log/search");
     check("activity search: POST with the text in the body", act.some((a) => a.method === "POST" && a.body && a.body.search === "ann@example.test"), JSON.stringify(act.map((a) => a.body)).slice(0, 200));
     check("activity search: the text is never in a URL", api.every((a) => !/ann(%40|@)example/.test(a.search)) && !page.url().includes("ann"));
-    await go(page, "/admin/communications", "[data-template]");
+    await go(page, "/admin/communications?tab=templates", "[data-template]");
     await page.getByRole("tab", { name: "Send history" }).click();
     await page.getByLabel("Search emails").fill("#1001 Ann");
     await page.waitForTimeout(900);
@@ -436,7 +436,7 @@ const VIEWPORTS = [
       return null;
     };
     const { ctx, page, errors, api } = await open(browser, { user: OWNER, override, width: 390, height: 844 });
-    await go(page, "/admin/communications", "[data-template]");
+    await go(page, "/admin/communications?tab=templates", "[data-template]");
     await page.getByRole("tab", { name: "Campaign" }).click();
     await page.waitForSelector("[data-campaign-composer]", { timeout: 8000 });
     await page.waitForFunction(() => /4 included/.test(document.querySelector("[data-recipient-summary]")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
@@ -501,7 +501,7 @@ const VIEWPORTS = [
       return null;
     };
     const { ctx, page, errors } = await open(browser, { user: OWNER, override, width: 1440, height: 900 });
-    await go(page, "/admin/communications", "[role=tab]");
+    await go(page, "/admin/communications?tab=templates", "[role=tab]");
     await page.getByRole("tab", { name: "Campaign" }).click();
     await page.waitForSelector("[data-campaign-composer]", { timeout: 8000 });
     await page.waitForTimeout(800);
@@ -535,7 +535,7 @@ const VIEWPORTS = [
       return null;
     };
     const { ctx, page, errors } = await open(browser, { user: OWNER, override, width: 390, height: 844 });
-    await go(page, "/admin/communications", "[role=tab]");
+    await go(page, "/admin/communications?tab=templates", "[role=tab]");
     await page.getByRole("tab", { name: "Campaign" }).click();
     await page.waitForSelector("[data-campaign-composer]", { timeout: 8000 });
     await page.waitForTimeout(800);

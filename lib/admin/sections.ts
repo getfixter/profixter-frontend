@@ -67,6 +67,8 @@ export type Section = {
   label: string;
   /** One line under the label on the More page. */
   description: string;
+  /** A shorter label for the phone's bottom bar, where space is tight. */
+  short?: string;
   icon: SectionIcon;
 };
 
@@ -78,7 +80,7 @@ export const SECTIONS: Record<SectionId, Section> = {
   projects: { id: "projects", href: "/admin/projects", label: "Projects", description: "Estimates, agreements and invoices", icon: "projects" },
   leads: { id: "leads", href: "/admin/leads", label: "Leads", description: "Estimate and service requests", icon: "leads" },
   overview: { id: "overview", href: "/admin/overview", label: "Overview", description: "Members, revenue and acquisition", icon: "overview" },
-  communications: { id: "communications", href: "/admin/communications", label: "Communications", description: "Email and text templates and history", icon: "communications" },
+  communications: { id: "communications", href: "/admin/communications", label: "Communications", short: "Messages", description: "Text inbox, customer history, bulk texts and templates", icon: "communications" },
   tips: { id: "tips", href: "/admin/tips", label: "Tips", description: "What customers left", icon: "tips" },
   team: { id: "team", href: "/admin/team", label: "Team", description: "Employees and their access", icon: "team" },
   "recent-work": { id: "recent-work", href: "/admin/recent-work", label: "Recent Work", description: "The public work gallery", icon: "photos" },
@@ -144,7 +146,7 @@ export function canOpen(user: User | null | undefined, id: SectionId): boolean {
     case "overview":
       return can(user, PERM.ANALYTICS_READ);
     case "communications":
-      return can(user, PERM.COMMUNICATIONS_MANAGE);
+      return can(user, PERM.COMMS_READ) || can(user, PERM.COMMUNICATIONS_MANAGE);
     case "tips":
       return can(user, PERM.TIPS_READ);
     case "team":
@@ -181,9 +183,11 @@ export function canOpenAvailability(user: User | null | undefined): boolean {
 }
 
 /* Order matters: it is the order of the bottom bar, the sidebar and More. */
-const PRIMARY_ORDER: SectionId[] = ["jobs", "schedule", "customers", "projects"];
+/* Communications sits in the bar so the owner reaches the inbox in one tap (2026-11-25); Projects moved to More. */
+const PRIMARY_ORDER: SectionId[] = ["jobs", "communications", "customers", "schedule"];
 const FIELD_PRIMARY_ORDER: SectionId[] = ["my-day", "tips", "work-photos"];
 const MORE_ORDER: SectionId[] = [
+  "projects",
   "my-day",
   "overview",
   "leads",
