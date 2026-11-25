@@ -201,9 +201,9 @@ export default function SettingsTab({ boot, onChanged }: { boot: Bootstrap; onCh
         </ul>
         <Toggle
           label="Keep GoHighLevel history flowing"
-          on={st.ghlSyncEnabled}
-          detail={s.ghlConfigured ? (st.ghlSyncEnabled ? "Every 10 minutes, new GoHighLevel activity is read in (read-only)." : "Off: GoHighLevel history updates only when you run the import.") : "GoHighLevel isn't connected on the server."}
-          onToggle={() => change({ ghlSyncEnabled: !st.ghlSyncEnabled }, st.ghlSyncEnabled ? "Stop GoHighLevel updates?" : "Keep GoHighLevel history flowing?", "Read-only: Profixter never sends, tags or changes anything in GoHighLevel.", st.ghlSyncEnabled ? "Stop" : "Turn on")}
+          on={st.ghlHistoryAutoImport}
+          detail={s.ghlConfigured ? (st.ghlHistoryAutoImport ? "Every 10 minutes, new GoHighLevel activity is read in (read-only)." : "Off: GoHighLevel history updates only when you run the import.") : "GoHighLevel isn't connected on the server."}
+          onToggle={() => change({ ghlHistoryAutoImport: !st.ghlHistoryAutoImport }, st.ghlHistoryAutoImport ? "Stop GoHighLevel updates?" : "Keep GoHighLevel history flowing?", "Read-only: Profixter never sends, tags or changes anything in GoHighLevel.", st.ghlHistoryAutoImport ? "Stop" : "Turn on")}
           data="ghl"
           disabled={!s.ghlConfigured}
         />

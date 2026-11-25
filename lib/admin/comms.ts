@@ -155,7 +155,7 @@ export type BulkRecipient = { id: string; customerId: string | null; name: strin
 
 export type ImportRun = { source: "sms_mirror" | "twilio_messages" | "twilio_calls" | "ghl"; status: string; counts: Record<string, number>; earliestAt: string | null; latestAt: string | null; startedAt: string | null; finishedAt: string | null; lastError: string; heartbeatAt: string | null };
 export type CommsSettings = {
-  settings: { manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; ghlSyncEnabled: boolean; sendersRefreshedAt: string | null; registration: Bootstrap["registration"]; version: number };
+  settings: { manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; ghlHistoryAutoImport: boolean; sendersRefreshedAt: string | null; registration: Bootstrap["registration"]; version: number };
   lines: (Line & { messagingServiceSid?: string; sms?: boolean })[];
   sending: { manual: SendingState; bulk: SendingState };
   imports: ImportRun[];
@@ -205,7 +205,7 @@ export const bulkConversations = async (body: { action: string; ids?: string[]; 
   (await API.post(`${B}/conversations/bulk`, body)).data as { updated: number };
 export const linkConversation = async (id: string, body: { userId: string; applyToHistory?: boolean; replace?: boolean }) => (await API.post(`${B}/conversations/${enc(id)}/link`, body)).data;
 export const unlinkConversation = async (id: string) => (await API.post(`${B}/conversations/${enc(id)}/unlink`, {})).data;
-export const addNote = async (id: string, body: string, idempotencyKey: string) => (await API.post(`${B}/conversations/${enc(id)}/notes`, { body, idempotencyKey })).data.message as Message;
+export const addInternalNote = async (id: string, body: string, idempotencyKey: string) => (await API.post(`${B}/conversations/${enc(id)}/notes`, { body, idempotencyKey })).data.message as Message;
 export const fetchEligibility = async (p: { conversationId?: string; userId?: string; phone?: string; purpose: Purpose }, signal?: AbortSignal): Promise<Eligibility> =>
   (await API.get(`${B}/eligibility`, { signal, params: p })).data;
 export const fetchCustomerContact = async (userId: string, signal?: AbortSignal): Promise<{ customer: CustomerPanel; conversations: { id: string; phone: string; lineNumber: string; lastMessageAt: string | null }[] }> =>
@@ -252,7 +252,7 @@ export const fetchBulkRecipients = async (id: string, p: { status?: string; afte
   (await API.get(`${B}/bulk/${enc(id)}/recipients`, { signal, params: p })).data;
 
 export const fetchSettings = async (signal?: AbortSignal): Promise<CommsSettings> => (await API.get(`${B}/settings`, { signal })).data;
-export const saveSettings = async (body: Partial<{ manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; ghlSyncEnabled: boolean }> & { version?: number }) => (await API.put(`${B}/settings`, body)).data;
+export const saveSettings = async (body: Partial<{ manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; ghlHistoryAutoImport: boolean }> & { version?: number }) => (await API.put(`${B}/settings`, body)).data;
 export const refreshSenders = async () => (await API.post(`${B}/settings/refresh-senders`, {})).data as { lines: Line[]; registration: Bootstrap["registration"] };
 export const importAction = async (source: ImportRun["source"], action: "start" | "pause" | "reset") => (await API.post(`${B}/imports/${source}/${action}`, {})).data;
 

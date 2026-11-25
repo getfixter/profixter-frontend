@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button, IconButton, Menu, cx, useToast } from "@/app/components/admin/ui";
 import {
-  addNote,
+  addInternalNote,
   codeOf,
   fetchEligibility,
   fetchMessages,
@@ -254,7 +254,7 @@ export default function Thread({ boot, conversation, draft = null, focusMessageI
       if (!text || !convId) return;
       setSending(true);
       try {
-        const note = await addNote(convId, text, d.key);
+        const note = await addInternalNote(convId, text, d.key);
         merge([note]);
         setD({ body: "", key: newKey(), purpose: d.purpose });
         bottomPinned.current = true;
