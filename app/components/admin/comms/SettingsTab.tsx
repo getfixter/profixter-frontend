@@ -114,6 +114,13 @@ export default function SettingsTab({ boot, onChanged }: { boot: Bootstrap; onCh
           onToggle={() => change({ inboundAutoReply: st.inboundAutoReply === "on" ? "off" : "on" }, st.inboundAutoReply === "on" ? "Stop the 'not monitored' auto-reply?" : "Turn the auto-reply back on?", st.inboundAutoReply === "on" ? "Customers who text will no longer be told the number isn't monitored. Make sure someone watches this inbox." : "Customers who text will again be told to call 631-599-1363.", st.inboundAutoReply === "on" ? "Stop auto-reply" : "Turn on")}
           data="autoreply"
         />
+        <Toggle
+          label="Reply to people who texted first without opting in"
+          on={st.replyWithoutOptIn}
+          detail={st.replyWithoutOptIn ? "On: your team can reply (service messages only, one-to-one) to anyone who texted Profixter in the last 30 days." : "Off: only customers who turned on service texts can be texted. Profixter's texting registration (A2P campaign) describes consent from the sign-up form and account settings only."}
+          onToggle={() => change({ replyWithoutOptIn: !st.replyWithoutOptIn }, st.replyWithoutOptIn ? "Stop replies to people without an opt-in?" : "Allow replies to people who texted first?", st.replyWithoutOptIn ? "Only customers who turned on service texts can be texted." : "Turn this on once the texting registration describes two-way customer care. Promotions and bulk texts still need an opt-in.", st.replyWithoutOptIn ? "Turn off" : "Turn on")}
+          data="reply-without-optin"
+        />
         {[s.sending.manual, s.sending.bulk].some((x) => !x.on && /server/.test(x.reason)) ? <p className="text-[13px] text-adm-problem">{s.sending.manual.reason}</p> : null}
       </section>
 

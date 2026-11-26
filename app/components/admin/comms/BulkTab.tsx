@@ -61,6 +61,7 @@ const STATUS: Record<BulkSend["status"], [string, "neutral" | "info" | "attentio
   sending: ["Sending", "info"],
   completed: ["Completed", "success"],
   canceled: ["Canceled", "neutral"],
+  halted: ["Halted: audience changed", "problem"],
 };
 const RECIPIENT_LABEL: Record<string, string> = {
   eligible: "Waiting",
@@ -235,7 +236,8 @@ function Composer({ boot, open, initialIds, onClose, onDone }: { boot: Bootstrap
   const doConfirm = async () => {
     if (!bulk || !preview) return;
     const scheduledFor = when === "later" && at ? nyLocalToUtc(at) : null;
-    const done = await confirmBulk(bulk.id, { expectedEligible: preview.bulk.counts.eligible, scheduledFor, confirmKey });
+    // The exact people and message on this screen (their fingerprint), not just how many.
+    const done = await confirmBulk(bulk.id, { expectedEligible: preview.bulk.counts.eligible, expectedHash: preview.bulk.snapshotHash, scheduledFor, confirmKey });
     onDone(done.id);
   };
 
@@ -495,6 +497,7 @@ function Detail({ boot, id, onClose }: { boot: Bootstrap; id: string; onClose: (
             {bulk.purpose === "marketing" ? "Promotion" : "Service"} · from <span className="adm-num">{formatPhone(bulk.lineNumber)}</span> · {bulk.audience.label}
           </span>
         </div>
+        {bulk.status === "halted" ? <p role="alert" className="rounded-adm-sm bg-adm-problem-bg px-3 py-2 text-adm-problem" data-bulk-halted>{bulk.haltedReason}</p> : null}
         <p className="whitespace-pre-wrap rounded-adm-md bg-adm-sunk p-3">{bulk.body}</p>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] sm:grid-cols-3">
           <div>
@@ -537,7 +540,7 @@ function Detail({ boot, id, onClose }: { boot: Bootstrap; id: string; onClose: (
             <Button
               onClick={async () => {
                 try {
-                  await approveBulk(bulk.id);
+                  await approveBulk(bulk.id, bulk.snapshotHash);
                   toast.show("Approved. It goes out on schedule.");
                   await load();
                 } catch (e) {

@@ -132,9 +132,12 @@ export type BulkSend = {
   lineNumber: string;
   body: string;
   audience: { type: "selected" | "segment"; segment: string; label: string; count: number };
-  status: "draft" | "previewed" | "pending_approval" | "scheduled" | "sending" | "completed" | "canceled";
+  status: "draft" | "previewed" | "pending_approval" | "scheduled" | "sending" | "completed" | "canceled" | "halted";
   scheduledFor: string | null;
   snapshotAt: string | null;
+  /** Fingerprint of exactly what was previewed (line, purpose, message, every recipient and their text). */
+  snapshotHash: string;
+  haltedReason: string;
   confirmedCount: number;
   counts: { total: number; eligible: number; excluded: number };
   exclusions: Record<string, number>;
@@ -155,7 +158,7 @@ export type BulkRecipient = { id: string; customerId: string | null; name: strin
 
 export type ImportRun = { source: "sms_mirror" | "twilio_messages" | "twilio_calls" | "ghl"; status: string; counts: Record<string, number>; earliestAt: string | null; latestAt: string | null; startedAt: string | null; finishedAt: string | null; lastError: string; heartbeatAt: string | null };
 export type CommsSettings = {
-  settings: { manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; ghlHistoryAutoImport: boolean; sendersRefreshedAt: string | null; registration: Bootstrap["registration"]; version: number };
+  settings: { manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; replyWithoutOptIn: boolean; ghlHistoryAutoImport: boolean; sendersRefreshedAt: string | null; registration: Bootstrap["registration"]; version: number };
   lines: (Line & { messagingServiceSid?: string; sms?: boolean })[];
   sending: { manual: SendingState; bulk: SendingState };
   imports: ImportRun[];
@@ -244,15 +247,16 @@ export const createBulk = async (body: { name?: string; purpose: Purpose; lineNu
 export const updateBulk = async (id: string, body: Partial<{ name: string; purpose: Purpose; lineNumber: string; body: string; audience: { type: "selected" | "segment"; userIds?: string[]; segment?: string } }>): Promise<BulkSend> =>
   (await API.put(`${B}/bulk/${enc(id)}`, body)).data.bulk;
 export const previewBulk = async (id: string): Promise<BulkPreview> => (await API.post(`${B}/bulk/${enc(id)}/preview`, {}, { timeout: 120000 })).data;
-export const confirmBulk = async (id: string, body: { expectedEligible: number; scheduledFor?: string | null; confirmKey: string }): Promise<BulkSend> => (await API.post(`${B}/bulk/${enc(id)}/confirm`, body)).data.bulk;
-export const approveBulk = async (id: string): Promise<BulkSend> => (await API.post(`${B}/bulk/${enc(id)}/approve`, {})).data.bulk;
+export const confirmBulk = async (id: string, body: { expectedEligible: number; expectedHash: string; scheduledFor?: string | null; confirmKey: string }): Promise<BulkSend> => (await API.post(`${B}/bulk/${enc(id)}/confirm`, body)).data.bulk;
+/** Approves exactly the recipients and message shown (their fingerprint), nothing else. */
+export const approveBulk = async (id: string, expectedHash: string): Promise<BulkSend> => (await API.post(`${B}/bulk/${enc(id)}/approve`, { expectedHash })).data.bulk;
 export const cancelBulk = async (id: string): Promise<{ bulk: BulkSend; canceled: number }> => (await API.post(`${B}/bulk/${enc(id)}/cancel`, {})).data;
 export const retryBulkFailures = async (id: string): Promise<{ created: number }> => (await API.post(`${B}/bulk/${enc(id)}/retry-failed`, {})).data;
 export const fetchBulkRecipients = async (id: string, p: { status?: string; after?: string } = {}, signal?: AbortSignal): Promise<{ items: BulkRecipient[]; next: string | null }> =>
   (await API.get(`${B}/bulk/${enc(id)}/recipients`, { signal, params: p })).data;
 
 export const fetchSettings = async (signal?: AbortSignal): Promise<CommsSettings> => (await API.get(`${B}/settings`, { signal })).data;
-export const saveSettings = async (body: Partial<{ manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; ghlHistoryAutoImport: boolean }> & { version?: number }) => (await API.put(`${B}/settings`, body)).data;
+export const saveSettings = async (body: Partial<{ manualSendingEnabled: boolean; bulkSendingEnabled: boolean; inboundAutoReply: "on" | "off"; replyWithoutOptIn: boolean; ghlHistoryAutoImport: boolean }> & { version?: number }) => (await API.put(`${B}/settings`, body)).data;
 export const refreshSenders = async () => (await API.post(`${B}/settings/refresh-senders`, {})).data as { lines: Line[]; registration: Bootstrap["registration"] };
 export const importAction = async (source: ImportRun["source"], action: "start" | "pause" | "reset") => (await API.post(`${B}/imports/${source}/${action}`, {})).data;
 
