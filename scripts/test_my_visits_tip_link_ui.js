@@ -59,6 +59,9 @@ function check(name, pass, detail = "") {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`${BASE}/book#your-visits`, { waitUntil: "networkidle" });
     await page.waitForTimeout(1500);
+    // The list opens on Active; completed visits are under Completed.
+    await page.locator("#your-visits button", { hasText: /^Completed/ }).first().click();
+    await page.waitForTimeout(400);
     const links = page.locator("[data-tip-link=account]");
     const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute("href")));
     check("every completed visit offers Leave a tip", hrefs.length === 3, JSON.stringify(hrefs));
