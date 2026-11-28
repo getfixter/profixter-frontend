@@ -67,9 +67,32 @@ function TransactionRow({ tip, showFixter }: { tip: TipTransaction; showFixter: 
           {receivedLabel(tip.receivedAt)}
           {showFixter ? <> · {tip.fixterName || <span className="text-adm-attn">Unassigned</span>}</> : null}
         </p>
+        <TipProvenance tip={tip} />
       </div>
       <TipStatus tip={tip} />
     </li>
+  );
+}
+
+/** Where a tip came from, when that is not the normal tip link, and anything to look at. */
+function TipProvenance({ tip }: { tip: TipTransaction }) {
+  const notes: string[] = [];
+  if (tip.source === "legacy_payment_link") notes.push("Old Stripe tip link");
+  if (tip.attributionBasis === "visit_history") notes.push("Fixter matched from the customer's visits");
+  if (tip.recordedBy === "repair" || tip.recordedBy === "reconcile") notes.push("Restored from Stripe");
+  return (
+    <>
+      {notes.length ? (
+        <p className="text-[12px] text-adm-text-3" data-tip-provenance>
+          {notes.join(" · ")}
+        </p>
+      ) : null}
+      {tip.needsReview && tip.reviewReason ? (
+        <p className="text-[12px] text-adm-attn" data-tip-review>
+          {tip.reviewReason}
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -278,6 +301,7 @@ export default function TipsModule() {
                   </p>
                   <p className="text-[12px] text-adm-text-3">{receivedLabel(tip.receivedAt)}</p>
                   {tip.unassignedReason ? <p className="text-[12px] text-adm-attn">{tip.unassignedReason}</p> : null}
+                  {tip.source === "legacy_payment_link" ? <p className="text-[12px] text-adm-text-3">Old Stripe tip link</p> : null}
                 </div>
                 <Field label="Assign to">
                   <Select

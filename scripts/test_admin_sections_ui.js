@@ -71,7 +71,10 @@ const TIPS = {
     { fixterId: "fx1", name: "Field Fixter", position: "Fixter", isActive: true, allTimeCents: 32000, currentPeriodCents: 2000, closingPeriodCents: 4500, count: 9, byPeriod: { [PERIODS[0].start]: 2000, [PERIODS[1].start]: 4500 } },
     { fixterId: "fx2", name: "Second Fixter", position: "General Fixter", isActive: true, allTimeCents: 20000, currentPeriodCents: 2000, closingPeriodCents: 2000, count: 5, byPeriod: { [PERIODS[0].start]: 2000 } },
   ],
-  transactions: [{ id: "t1", receivedAt: iso(-2), amountCents: 2000, refundedCents: 0, netCents: 2000, currency: "usd", status: "succeeded", fixterId: "fx1", fixterName: "Field Fixter", tipperName: "Ann Example", bookingNumber: "1001", assignmentStatus: "attributed" }],
+  transactions: [
+    { id: "t1", receivedAt: iso(-2), amountCents: 2000, refundedCents: 0, netCents: 2000, currency: "usd", status: "succeeded", fixterId: "fx1", fixterName: "Field Fixter", tipperName: "Ann Example", bookingNumber: "1001", assignmentStatus: "attributed" },
+    { id: "t2", receivedAt: iso(-3), amountCents: 5000, refundedCents: 0, netCents: 5000, currency: "usd", status: "succeeded", fixterId: "fx1", fixterName: "Field Fixter", tipperName: "Gwen Example", bookingNumber: "1002", assignmentStatus: "attributed", source: "legacy_payment_link", attributionBasis: "visit_history", recordedBy: "repair", needsReview: false },
+  ],
   unassigned: [{ id: "t9", receivedAt: iso(-3), amountCents: 1500, refundedCents: 0, netCents: 1500, currency: "usd", status: "succeeded", fixterId: "", fixterName: "", tipperName: "Visitor", bookingNumber: "", unassignedReason: "No booking on the link", assignmentStatus: "unassigned" }],
   assignableFixters: [{ id: "fx1", name: "Field Fixter", position: "Fixter", isActive: true }],
   truncated: false,
@@ -606,6 +609,11 @@ const VIEWPORTS = [
     await go(phone.page, "/admin/tips", "[data-tips]");
     check("phone: Fixters are rows", (await phone.page.locator("[data-fixter-tips]").filter({ visible: true }).count()) === 2);
     check("phone: the period table is hidden", !(await phone.page.locator("[data-tips-table]").isVisible()));
+    {
+      const provenance = await phone.page.locator("[data-tip-provenance]").allInnerTexts();
+      check("a restored old-link tip says where it came from and what the credit rests on", provenance.some((t) => /Old Stripe tip link/.test(t) && /matched from the customer/.test(t) && /Restored from Stripe/.test(t)), JSON.stringify(provenance));
+      check("a normal tip carries no provenance note", provenance.length === 1, JSON.stringify(provenance));
+    }
     await phone.page.locator("[data-fixter-tips] summary").first().click();
     check("phone: a Fixter row opens to its pay periods", (await phone.page.locator("[data-fixter-tips] details[open] li").count()) === PERIODS.length);
     check("phone: no sideways scroll", (await overflow(phone.page)).over === 0);

@@ -1608,7 +1608,13 @@ export interface TipTransaction {
   tipperEmail: string;
   tipperKind: "customer" | "visitor" | "unknown";
   bookingNumber: string;
-  source: "completion_email" | "direct";
+  source: "completion_email" | "direct" | "legacy_payment_link";
+  /** What the Fixter credit rests on; "visit_history" = an old-link tip matched from the customer's visits. */
+  attributionBasis?: "" | "checkout_token" | "visit_history" | "admin";
+  needsReview?: boolean;
+  reviewReason?: string;
+  disputeStatus?: string;
+  recordedBy?: "webhook" | "reconcile" | "repair";
 }
 
 /** Friday to Thursday in New York, paid on the Friday after it closes. */
@@ -1651,6 +1657,8 @@ export interface TipsResponse {
   fixters: TipFixterRow[];
   transactions: TipTransaction[];
   unassigned: TipTransaction[];
+  /** Attributed tips a person should look at (a dispute, a Stripe difference). */
+  needsReview?: TipTransaction[];
   assignableFixters: Array<{
     id: string;
     name: string;

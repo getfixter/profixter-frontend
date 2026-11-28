@@ -37,7 +37,24 @@ type Booking = {
   upgrade?: BookingUpgrade;
   /** Set once, on the load that joined this guest visit to the account (BackEnd utils/freeVisit/guestLink). */
   linkedJustNow?: boolean;
+  /** Completed visits: the attributed Profixter tip link the server issued (same as the completion email). */
+  tipUrl?: string;
 };
+
+/*
+ * Never the old static Stripe tip link: a tip paid there records nothing on
+ * the website (the 2026-11-25 missing tip). Without a server link the bare
+ * Profixter page still works and asks which Fixter it is for.
+ */
+function tipHrefFor(booking: Booking): string {
+  try {
+    const url = new URL(String(booking.tipUrl || ""));
+    const ours = /(^|\.)profixter\.com$/.test(url.hostname) || (typeof window !== "undefined" && url.host === window.location.host);
+    return ours && url.pathname === "/tip" ? url.toString() : "/tip";
+  } catch {
+    return "/tip";
+  }
+}
 
 type MeResponse = {
   name?: string;
@@ -748,9 +765,10 @@ function BookingCard({
           {isCompletedStatus(booking.status) && (
             <>
               <a
-                href="https://buy.stripe.com/eVq8wO3W98O03NL3ASawo00"
+                href={tipHrefFor(booking)}
                 target="_blank"
                 rel="noreferrer"
+                data-tip-link="account"
                 className="flex-1 py-2.5 rounded-[8px] text-[13px] font-semibold border border-[#E0E6F5] text-[#6A6D71] bg-white hover:bg-[#F8FAFF] transition text-center"
               >
                 Leave a tip
