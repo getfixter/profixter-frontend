@@ -27,6 +27,8 @@ import {
   type Technician,
 } from "@/lib/admin/jobs";
 import { Button, Field, Select, TextInput, Textarea, cx, formatCents } from "@/app/components/admin/ui";
+import AnyTimePicker, { anyTimeState, durationLabel, isValidTime, type AnyTimeValue } from "@/app/components/admin/tools/AnyTimePicker";
+import type { ScheduleCheck, ScheduleConflict } from "@/lib/admin-tools-service";
 
 /* ------------------------------------------------------------------ */
 /* Plumbing shared by every step                                       */
@@ -306,7 +308,9 @@ export function ReinstateStep({ job, footer, onBack, onDone, onRefresh, setBusy 
   const s = useSubmit(setBusy);
   const options = useAdminQuery(jobKeys.options(job.id), (signal) => fetchAssignmentOptions(job.id, signal), { staleTime: 0 });
   const free = options.data?.availableTechnicians.length || 0;
-  const blocked = Boolean(options.data) && free === 0;
+  /* A custom-time visit ("Any time") comes back at its own time with its last Fixter; the open-time check does not apply. */
+  const custom = Boolean(job.customSchedule);
+  const blocked = !custom && Boolean(options.data) && free === 0;
   const submit = () =>
     s.run(async (key) => {
       const r = await transitionJob(job.id, {
@@ -325,8 +329,10 @@ export function ReinstateStep({ job, footer, onBack, onDone, onRefresh, setBusy 
       <Consequence>
         Reopen this {job.status.toLowerCase()} job for <strong>{job.customer.name || "the customer"}</strong> at its time, {whenText(job)}, and reserve the slot again.
       </Consequence>
-      <div className="mt-3 rounded-adm-sm border border-adm-line px-3 py-2.5 text-[14px]" data-availability={options.isLoading ? "checking" : blocked ? "blocked" : options.error ? "unknown" : "free"} role="status">
-        {options.isLoading ? (
+      <div className="mt-3 rounded-adm-sm border border-adm-line px-3 py-2.5 text-[14px]" data-availability={custom ? "custom" : options.isLoading ? "checking" : blocked ? "blocked" : options.error ? "unknown" : "free"} role="status">
+        {custom ? (
+          <span className="text-adm-ink">Custom time: it comes back at its own time and length with its last Fixter. If that Fixter is busy then, nothing changes and you are told what is in the way.</span>
+        ) : options.isLoading ? (
           <span className="text-adm-text-2">Checking the time is still free…</span>
         ) : options.error && !options.data ? (
           <span className="text-adm-text-2">Availability could not be checked here. The server checks it again when you reinstate.</span>
@@ -342,7 +348,7 @@ export function ReinstateStep({ job, footer, onBack, onDone, onRefresh, setBusy 
           </span>
         )}
       </div>
-      {!blocked && options.data && (
+      {!custom && !blocked && options.data && (
         <div className="mt-4">
           <TechPicker jobId={job.id} value={tech} onChange={setTech} onLoaded={setTech} label="Assign to" />
         </div>
@@ -364,7 +370,7 @@ export function ReinstateStep({ job, footer, onBack, onDone, onRefresh, setBusy 
         <Button variant="secondary" large onClick={onBack} disabled={s.busy}>
           Back
         </Button>
-        <Button large busy={s.busy} disabled={blocked || options.isLoading} onClick={submit} data-confirm="reinstate">
+        <Button large busy={s.busy} disabled={!custom && (blocked || options.isLoading)} onClick={submit} data-confirm="reinstate">
           {notify ? "Reinstate and notify" : "Reinstate quietly"}
         </Button>
       </Footer>
@@ -490,9 +496,26 @@ function time12(t: string) {
  * route it falls back to the customer availability Create Visit uses. The
  * engine decides in the end (SLOT_UNAVAILABLE is shown here if it says no).
  */
-export function RescheduleStep({ job, footer, onBack, onDone, onRefresh, setBusy, setDirty }: StepProps) {
+/** "HH:mm" in New York, for the Any time start field. */
+function hm24NY(iso: string | null | undefined) {
+  if (!iso) return "";
+  return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+}
+
+type TimeMode = "spots" | "any_time";
+
+/**
+ * Reschedule. "Available spots" (the default) offers the open times of the
+ * calendar; "Any time" (2026-11-28) takes any minute of any day for any
+ * length, outside the public calendar and its lead time, keeping the current
+ * Fixter and length unless changed. A busy Fixter is shown and cannot be
+ * saved; the server refuses a conflict again and changes nothing. Full Days
+ * move by whole day only.
+ */
+export function RescheduleStep({ job, footer, onBack, onDone, onRefresh, setBusy, setDirty, initialMode = "spots" }: StepProps & { initialMode?: TimeMode }) {
   const fullDay = job.type === "full_day";
   const current = nyYMD(job.date);
+  const [mode, setMode] = useState<TimeMode>(fullDay ? "spots" : initialMode);
   const [date, setDate] = useState(current && current >= todayYMD() ? current : todayYMD());
   const [time, setTime] = useState("");
   const [notify, setNotify] = useState(true);
@@ -501,7 +524,18 @@ export function RescheduleStep({ job, footer, onBack, onDone, onRefresh, setBusy
   const s = useSubmit(setBusy);
   const currentTime = job.date ? timeNY(job.date) : "";
 
-  useEffect(() => setDirty?.(date !== current || Boolean(time)), [date, time, current, setDirty]);
+  /* Any time: the visit's own start, length and Fixter to begin with. */
+  const anyInitial: AnyTimeValue = { time: hm24NY(job.date), duration: job.customSchedule?.durationMinutes || 90, technicianId: job.technician?.id || "", allowDouble: false };
+  const [any, setAny] = useState<AnyTimeValue>(anyInitial);
+  const [schedule, setSchedule] = useState<ScheduleCheck | null>(null);
+  const [serverConflicts, setServerConflicts] = useState<ScheduleConflict[] | null>(null);
+  const anyChanged = date !== current || any.time !== anyInitial.time || any.duration !== anyInitial.duration || any.technicianId !== anyInitial.technicianId;
+  const anyState = anyTimeState(date, any, isValidTime(any.time) && date ? schedule : null, serverConflicts);
+
+  useEffect(
+    () => setDirty?.(mode === "any_time" ? anyChanged : date !== current || Boolean(time)),
+    [mode, anyChanged, date, time, current, setDirty]
+  );
 
   useEffect(() => {
     if (!date) return;
@@ -539,21 +573,78 @@ export function RescheduleStep({ job, footer, onBack, onDone, onRefresh, setBusy
   }, [date, fullDay, job.id]);
 
   const list = slots.date === date ? slots.list : null;
-  const ready = Boolean(date) && (fullDay ? fullDayOk?.date === date && fullDayOk.ok : Boolean(time));
+  const anyTime = mode === "any_time";
+  const ready = Boolean(date) && (anyTime ? anyState.ready && anyChanged : fullDay ? fullDayOk?.date === date && fullDayOk.ok : Boolean(time));
+  const notifyLines = (): StepResult["lines"] => (notify ? [] : [{ text: "You chose not to tell the customer.", tone: "muted" }]);
   const submit = () =>
     s.run(async (key) => {
       if (!job.updatedAt) throw new Error("Reload the job first.");
+      if (anyTime) {
+        try {
+          const r = await rescheduleJob(job.id, {
+            date,
+            time: any.time,
+            timeMode: "any_time",
+            durationMinutes: any.duration,
+            assignedFixterId: any.technicianId,
+            expectedUpdatedAt: job.updatedAt,
+            idempotencyKey: key,
+            notifyCustomer: notify,
+          });
+          setDirty?.(false);
+          onDone(resultOf(`Moved to ${whenText(r.booking)}${r.booking.technician ? ` · ${r.booking.technician.name}` : ""}`, r.booking, r.notifications, notifyLines()));
+        } catch (error) {
+          // The Fixter was booked in the meantime: show what is in the way; the visit stays where it was.
+          const data = (error as { response?: { data?: { code?: string; conflicts?: ScheduleConflict[] } } })?.response?.data;
+          if (data?.code === "TECHNICIAN_CONFLICT") setServerConflicts(data.conflicts || []);
+          throw error;
+        }
+        return;
+      }
       const r = await rescheduleJob(job.id, { date, time: fullDay ? undefined : time, expectedUpdatedAt: job.updatedAt, idempotencyKey: key, notifyCustomer: notify });
       setDirty?.(false);
-      onDone(resultOf(`Moved to ${whenText(r.booking)}`, r.booking, r.notifications, notify ? [] : [{ text: "You chose not to tell the customer.", tone: "muted" }]));
+      onDone(resultOf(`Moved to ${whenText(r.booking)}`, r.booking, r.notifications, notifyLines()));
     });
 
   return (
-    <div data-step="reschedule">
+    <div data-step="reschedule" data-time-mode={mode}>
       <Consequence>
         Now: <strong>{whenText(job)}</strong>
-        {job.technician ? ` with ${job.technician.name}` : ""}. The current Fixter keeps the job if they are free at the new time; otherwise the recommended Fixter takes it.
+        {job.customSchedule ? ` (custom time, ${durationLabel(job.customSchedule.durationMinutes)})` : ""}
+        {job.technician ? ` with ${job.technician.name}` : ""}.{" "}
+        {anyTime
+          ? "Any day and minute, outside the calendar's hours and lead time too. The Fixter and length stay as they are unless you change them. If the Fixter is busy then, nothing is changed."
+          : job.customSchedule
+            ? "Picking an open time makes it a normal 90-minute visit again. The current Fixter keeps it if they are free; otherwise the recommended Fixter takes it."
+            : "The current Fixter keeps the job if they are free at the new time; otherwise the recommended Fixter takes it."}
       </Consequence>
+      {!fullDay && (
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-adm-sm border border-adm-line-2 bg-adm-bg p-1" role="group" aria-label="How to pick the time">
+          {(
+            [
+              ["spots", "Available spots"],
+              ["any_time", "Any time"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              onClick={() => {
+                setMode(value);
+                setServerConflicts(null);
+              }}
+              data-time-mode-option={value}
+              className={cx(
+                "min-h-[44px] rounded-[6px] text-[14px] font-semibold",
+                mode === value ? "bg-adm-surface text-adm-ink shadow-sm ring-1 ring-adm-line-2" : "text-adm-text-2 hover:text-adm-ink"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <Field label="New day" className="mt-4">
         <TextInput
           type="date"
@@ -562,11 +653,32 @@ export function RescheduleStep({ job, footer, onBack, onDone, onRefresh, setBusy
           onChange={(e) => {
             setDate(e.target.value);
             setTime("");
+            setServerConflicts(null);
+            if (anyTime) s.setError(null);
           }}
           data-reschedule-date=""
         />
       </Field>
-      {!fullDay && date && (
+      {anyTime && (
+        <div className="mt-4">
+          <AnyTimePicker
+            date={date}
+            value={any}
+            excludeBookingId={job.id}
+            serverConflicts={serverConflicts}
+            onSchedule={setSchedule}
+            onChange={(next, cause) => {
+              setAny(next);
+              // A new time, length or Fixter: the last refusal no longer applies.
+              if (cause !== "confirm" && cause !== "auto") {
+                setServerConflicts(null);
+                s.setError(null);
+              }
+            }}
+          />
+        </div>
+      )}
+      {!anyTime && !fullDay && date && (
         <fieldset className="mt-4">
           <legend className="mb-1.5 text-[13px] font-semibold text-adm-ink">New time</legend>
           {list === null ? (
@@ -619,7 +731,17 @@ export function RescheduleStep({ job, footer, onBack, onDone, onRefresh, setBusy
           Back
         </Button>
         <Button large busy={s.busy} disabled={!ready} onClick={submit} data-confirm="reschedule">
-          {ready ? `Move to ${dayLabel(date)}${fullDay ? "" : ` · ${time12(time)}`}` : "Pick a new time"}
+          {anyTime
+            ? ready
+              ? `Move to ${dayLabel(date)} · ${time12(any.time)}`
+              : anyState.conflicts.length
+                ? "Fixter busy then"
+                : !anyChanged
+                  ? "Change the time first"
+                  : "Pick a time"
+            : ready
+              ? `Move to ${dayLabel(date)}${fullDay ? "" : ` · ${time12(time)}`}`
+              : "Pick a new time"}
         </Button>
       </Footer>
     </div>

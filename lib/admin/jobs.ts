@@ -114,6 +114,8 @@ export type JobDetail = Omit<JobRow, "customer"> & {
   cancellationRequest?: { at: string; reason: string; via: string } | null;
   /* Booked and paid on the website with no account. */
   guestCheckout?: boolean;
+  /* At a time staff chose (Reschedule, "Any time"): its length, and whether it reaches outside public hours. */
+  customSchedule?: { durationMinutes: number; outsidePublicHours: boolean } | null;
   completedAt: string | null;
   createdAt: string | null;
   allowedActions: JobAction[];
@@ -404,10 +406,23 @@ export async function addJobPhotos(id: string, files: File[]) {
 
 export async function rescheduleJob(
   id: string,
-  input: { date: string; time?: string; expectedUpdatedAt: string; idempotencyKey: string; notifyCustomer: boolean }
+  input: {
+    date: string;
+    time?: string;
+    expectedUpdatedAt: string;
+    idempotencyKey: string;
+    notifyCustomer: boolean;
+    /* "Any time": the start to the minute (time), its length and technician, outside the public calendar too. */
+    timeMode?: "any_time";
+    durationMinutes?: number;
+    assignedFixterId?: string;
+  }
 ) {
   const body: Record<string, unknown> = { date: input.date, expectedUpdatedAt: input.expectedUpdatedAt, idempotencyKey: input.idempotencyKey, notifyCustomer: input.notifyCustomer };
   if (input.time) body.time = input.time;
+  if (input.timeMode) body.timeMode = input.timeMode;
+  if (input.durationMinutes) body.durationMinutes = input.durationMinutes;
+  if (input.assignedFixterId) body.assignedFixterId = input.assignedFixterId;
   const response = await API.post(`/api/admin/jobs/${encodeURIComponent(id)}/reschedule`, body);
   return response.data as { booking: JobDetail; notifications: Notification[]; replayed: boolean };
 }

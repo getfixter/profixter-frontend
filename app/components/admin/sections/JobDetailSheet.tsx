@@ -224,6 +224,9 @@ export function JobDetailSheet({ id, backHref = "/admin/jobs" }: { id: string; b
         <CancelStep {...stepProps} />
       ) : step === "reschedule" ? (
         <RescheduleStep {...stepProps} />
+      ) : step === "reassign" && job.customSchedule ? (
+        /* A custom-time visit changes Fixter with the Any time picker: the open-time Fixter list would judge its time by public hours. */
+        <RescheduleStep {...stepProps} initialMode="any_time" />
       ) : step === "reassign" ? (
         <ReassignStep {...stepProps} />
       ) : step === "edit" ? (
@@ -307,6 +310,11 @@ function JobBody({
         </div>
         <p className="text-[17px] font-semibold text-adm-ink" data-job-when="">
           {whenText(job)}
+          {job.customSchedule && (
+            <span className="ml-2 inline-block rounded-full bg-violet-100 px-2 py-0.5 align-middle text-[12px] font-semibold text-violet-900" data-custom-time-chip="">
+              Custom time
+            </span>
+          )}
         </p>
         {/* No " · " before the customer link: at 320px the 44px link wraps and the dot was left dangling. */}
         <p className="flex flex-wrap items-center gap-x-3 text-[13px] text-adm-text-2">
@@ -405,6 +413,15 @@ function JobBody({
             <>
               <dt className="text-adm-text-2">Completed</dt>
               <dd className="text-adm-ink">{dayLabel(nyYMD(job.completedAt), { year: true })}</dd>
+            </>
+          )}
+          {job.customSchedule && (
+            <>
+              <dt className="text-adm-text-2">Custom time</dt>
+              <dd className="text-adm-ink" data-custom-time="">
+                {job.customSchedule.durationMinutes} min, set in Admin
+                {job.customSchedule.outsidePublicHours ? " · outside public hours" : ""}
+              </dd>
             </>
           )}
           {job.freeVisit && (

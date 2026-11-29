@@ -228,3 +228,12 @@ export const getPayLink = async (token: string) => {
 
 export const openPayLink = async (token: string, body?: { acceptTerms: boolean; termsVersion: string }) =>
   (await API.post(`/api/pay/${token}/checkout`, body || {})).data as { url: string };
+
+/* ------------------------- Any time: schedule check ------------------------- */
+
+export type ScheduleConflict = { bookingId: string | null; bookingNumber: string; customerName: string; service: string; start: string; end: string; held: boolean };
+export type ScheduleTechnician = { id: string; name: string; position: string; isDefault: boolean; conflicts: ScheduleConflict[] };
+export type ScheduleCheck = { start: string; end: string; durationMinutes: number; past: boolean; outsidePublicHours: boolean; technicians: ScheduleTechnician[] };
+/** Every active Fixter and what each has between the start and the end (GET /api/admin/visits/schedule-check). */
+export const checkSchedule = async (input: { date: string; time: string; durationMinutes: number; excludeBookingId?: string }, signal?: AbortSignal) =>
+  (await API.get("/api/admin/visits/schedule-check", { params: input, signal })).data as ScheduleCheck;
