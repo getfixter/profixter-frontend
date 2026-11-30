@@ -28,6 +28,8 @@ export default function FloatingCallButton() {
   const pathname = usePathname() || "/";
   // Staff pages (/admin, /event) mount nothing: no listeners, no 700ms timer.
   if (surfaceFor(pathname) !== "site") return null;
+  // The membership purchase path has the number in its header and its Pay button in a bottom bar.
+  if (pathname === "/join" || pathname.startsWith("/join/")) return null;
   return <CallButton pathname={pathname} />;
 }
 

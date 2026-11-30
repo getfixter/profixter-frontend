@@ -88,9 +88,8 @@ type SitemapRoute = {
 };
 
 export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
-  { path: "/", changeFrequency: "weekly", priority: 1, updated: CONTENT_RELEASE_DATE },
-  /* The prices, with their own canonical since this release. */
-  { path: "/membership/plans", changeFrequency: "weekly", priority: 0.98, updated: CONTENT_RELEASE_DATE },
+  /* The membership homepage (2026-12): plans and prices are here, so /membership/plans (canonical "/") is no longer listed. */
+  { path: "/", changeFrequency: "weekly", priority: 1, updated: "2026-12-01" },
   /* The category explainer and the canonical "how Profixter membership works". */
   { path: "/handyman-membership", changeFrequency: "monthly", priority: 0.96, updated: CONTENT_RELEASE_DATE },
   /* /membership is not listed: it canonicalises to /membership/plans (2026-11-03). */
@@ -252,14 +251,6 @@ export const PROFIXTER_STRUCTURED_DATA = {
           },
           {
             "@type": "Offer",
-            name: "Free Visit",
-            description: "A free in-person visit in Nassau and Suffolk: a Profixter team member goes over your to-do list and helps you find the right service. Repairs and labor are not included.",
-            url: `${SITE_URL}/book/free`,
-            price: "0.00",
-            priceCurrency: "USD",
-          },
-          {
-            "@type": "Offer",
             name: CORE_PRODUCTS[2].title,
             url: `${SITE_URL}${CORE_PRODUCTS[2].href}`,
           },
@@ -287,14 +278,14 @@ export const PROFIXTER_STRUCTURED_DATA = {
       serviceType: "Handyman and home maintenance membership",
       provider: { "@id": `${SITE_URL}/#business` },
       areaServed: schemaServiceAreas,
-      url: `${SITE_URL}/handyman-membership`,
+      url: `${SITE_URL}/`,
       description:
         "A monthly membership giving Long Island homeowners ongoing access to a handyman team for small and medium repairs, installations and maintenance, instead of hiring a new contractor for each task. Standard visits are up to 90 minutes. Membership is not a fixed number of visits per month: members book as often as they need, and each plan sets how many visits can be booked at the same time.",
       offers: plans.map((plan) => ({
         "@type": "Offer",
         name: `${plan.name} membership`,
         description: plan.description,
-        url: `${SITE_URL}/membership/plans`,
+        url: `${SITE_URL}/#plans`,
         price: plan.price.toFixed(2),
         priceCurrency: "USD",
         availability: "https://schema.org/InStock",

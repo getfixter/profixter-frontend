@@ -77,7 +77,8 @@ export const COMPANY_LINKS = [
  * routes of their own.
  */
 export const BOOKING_LINKS = {
-  memberships: { label: "Memberships", href: "/membership/plans" },
+  /* The plans live on the homepage (2026-12); /membership/plans still works for its links. */
+  memberships: { label: "Memberships", href: "/#plans" },
   freeVisit: { label: "Free Visit", href: "/book/free" },
   /*
    * Customer Experience 4.0: getting work done starts at Book a Handyman,
@@ -123,7 +124,6 @@ export const FOOTER_PRODUCT_LINKS = [
    * business that needs defining before it can be chosen.
    */
   { label: "How membership works", href: "/handyman-membership" },
-  BOOKING_LINKS.freeVisit,
   BOOKING_LINKS.handyman,
   BOOKING_LINKS.fullDay,
   { label: "Gift a Membership", href: "/gift" },

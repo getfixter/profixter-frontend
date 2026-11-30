@@ -21,7 +21,7 @@ const noopSubscribe = () => () => {};
  * with the ways to book first and everything else underneath.
  *
  * Who sees what is unchanged from before the redesign:
- * - signed out: the public nav and "Book free visit";
+ * - signed out: the public nav and "Choose plan" (2026-12; it was "Book free visit");
  * - signed in, not a member: Home, Book, Projects, See plans (their free visit
  *   lives in /book), with Account in the profile menu;
  * - member: Home, Book, Projects, Account, and the logo goes to their home.
@@ -62,8 +62,8 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
    */
   const isMember = hasActiveMembership(user);
   const homeHref = useMemo(() => getCustomerHomePath(user), [user]);
-  /* The Free Visit (a to-do list review, no labor) books at its own page, /book/free. */
-  const freeVisitHref = BOOKING_LINKS.freeVisit.href;
+  /* The header's one button (2026-12): the plans on the homepage. The Free Visit left the header; /book/free still works. */
+  const choosePlanHref = "/#plans";
 
   const navLinks: readonly NavLink[] = useMemo(() => {
     if (isMember) {
@@ -110,12 +110,11 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
     }
     return [
       { label: "Memberships", href: BOOKING_LINKS.memberships.href, meta: "From $149/mo" },
-      { label: "Free Visit", href: freeVisitHref, meta: "Go over your to-do list" },
       { label: "One-Time Visit", href: BOOKING_LINKS.oneTime.href, meta: "$99" },
       { label: "Full Day", href: BOOKING_LINKS.fullDay.href },
       { label: "Gift a membership", href: "/gift" },
     ];
-  }, [isMember, isAuthenticated, freeVisitHref]);
+  }, [isMember, isAuthenticated]);
 
   const sheetSecondary: NavLink[] = [
     { label: "Home", href: homeHref },
@@ -278,8 +277,8 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
                 {entry ? "Log in" : "Sign in"}
               </Link>
               {entry ? null : (
-                <Link href={freeVisitHref} className="ui-btn ui-btn--primary ui-btn--sm hd__desk">
-                  Book free visit
+                <Link href={choosePlanHref} className="ui-btn ui-btn--primary ui-btn--sm hd__desk" data-action="header-choose-plan">
+                  Choose plan
                 </Link>
               )}
             </>
@@ -375,8 +374,8 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
                   </>
                 ) : (
                   <>
-                    <Link href={freeVisitHref} onClick={closeMenu} className="ui-btn ui-btn--primary ui-btn--block">
-                      Book free visit
+                    <Link href={choosePlanHref} onClick={closeMenu} className="ui-btn ui-btn--primary ui-btn--block">
+                      Choose plan
                     </Link>
                     <Link href="/signin" onClick={closeMenu} className="ui-btn ui-btn--secondary ui-btn--block">
                       Sign in

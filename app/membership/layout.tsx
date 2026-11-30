@@ -15,7 +15,7 @@ export const metadata: Metadata = {
    * own canonical, so this applies to /membership only.
    */
   alternates: {
-    canonical: "/membership/plans",
+    canonical: "/",
   },
   openGraph: {
     title: "Profixter Membership | Home Maintenance on Long Island",

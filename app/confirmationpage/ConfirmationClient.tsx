@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import JoinFirstVisit from "./JoinFirstVisit";
 import ConfirmEmailOffer from "@/app/components/auth/ConfirmEmailOffer";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { trackSubscribe } from "@/lib/meta";
@@ -72,6 +73,8 @@ export default function ConfirmationClient() {
 
   /* Started from Book a Handyman: their visit is already described, so they go back to finish it. */
   const fromHandyman = searchParams.get("next") === "handyman";
+  /* Started on the membership homepage (/join): the first visit is shown right here, no hand-off. */
+  const fromJoin = searchParams.get("next") === "join";
   const handleBookClick = () => {
     // The member has just paid and this is their first included visit, so it
     // goes to Book like every other booking action now does.
@@ -317,7 +320,9 @@ export default function ConfirmationClient() {
 
             <p className="mx-auto mb-6 max-w-[420px] text-[15px] leading-[1.6] text-[color:var(--ui-text-2)]">
               {/* From Book a Handyman they already chose the job and the time: say so, not "book your first visit". */}
-              {fromHandyman
+              {fromJoin
+                ? "Your Membership is active. Here's your first visit."
+                : fromHandyman
                 ? "Your Membership is active. We're booking the visit you chose - taking you there now."
                 : "Your Membership is active. Book your first Member visit and we'll start learning your home, your priorities, and your running list."}
             </p>
@@ -350,6 +355,9 @@ export default function ConfirmationClient() {
               </dl>
             )}
 
+            {fromJoin && sessionId ? <JoinFirstVisit sessionId={sessionId} /> : null}
+            {!fromJoin ? (
+            <>
             <div className="mb-5 rounded-[var(--ui-r-md)] bg-[color:var(--ui-bg-soft)] p-4 text-left">
               <h3 className="mb-2 text-[14px] font-semibold text-[color:var(--ui-ink)]">What&apos;s next</h3>
               <ul className="space-y-1.5 text-[14px] text-[color:var(--ui-text-2)]">
@@ -374,6 +382,8 @@ export default function ConfirmationClient() {
             >
               {fromHandyman ? "See my visit" : "Book your Fixter"}
             </button>
+            </>
+            ) : null}
 
             {/* Bought with one code: offer to confirm the receipt email (from Book a Handyman it is offered after the visit is booked). */}
             {!fromHandyman ? <ConfirmEmailOffer /> : null}

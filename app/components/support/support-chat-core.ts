@@ -27,6 +27,8 @@ export const SUPPORT_CHAT_HIDDEN_PREFIXES = [
   "/register",
   "/forgot-password",
   "/book",
+  // The membership purchase path: its bottom bar holds the Pay button (the header has the phone number).
+  "/join",
   "/gift/claim",
   "/confirmationpage",
   "/review",

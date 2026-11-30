@@ -34,6 +34,7 @@ import { useAuth } from "@/lib/useAuth";
 import { can, PERM } from "@/lib/admin-access";
 import MaybeLink from "./MaybeLink";
 import OverviewDrawer, { type DrawerState } from "./OverviewDrawer";
+import MembershipFunnelPanel from "./MembershipFunnelPanel";
 import { AcquisitionCostPanel, AcquisitionFunnelPanel, MembershipPathPanel, MetaEventsPanel, MetaReportedPanel } from "./AcquisitionPanels";
 import { isAdminUser } from "@/lib/auth-routing";
 import CustomerMap from "./CustomerMap";
@@ -901,6 +902,8 @@ function AcquisitionCard({ o, onOpen, setDrawer, canSetFee, onReload }: { o: Ove
   return (
     <Card>
       <SectionTitle aside={<span className="text-[12px] text-adm-text-3">{o.period.fromYmd} to {o.period.toYmd} · New York</span>}>Customer acquisition</SectionTitle>
+      {/* The membership homepage's session-linked funnel, last 7 / 14 days (2026-12). */}
+      <MembershipFunnelPanel />
       <div className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-3">
         <MetaReportedPanel o={o} />
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">

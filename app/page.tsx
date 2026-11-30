@@ -1,31 +1,32 @@
 import type { Metadata } from "next";
-import HomePageClient from "@/app/components/home/HomePageClient";
+import Header from "@/app/components/sections/Header";
+import Footer from "@/app/components/sections/Footer";
+import HomeShell from "@/app/components/membership-home/HomeShell";
+import MembershipHome, { type HomeData, type HomeReview } from "@/app/components/membership-home/MembershipHome";
+import { MEMBERSHIP_FAQ } from "@/lib/membership-faq";
 import { absoluteUrl, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
-import { HOME_FAQ } from "@/lib/home-faq";
 
 /**
- * The homepage's own canonical and its search snippet.
+ * The homepage: the membership front door (2026-12).
  *
- * The root layout used to declare `canonical: "/"`, which every page without
- * metadata of its own inherited - so /gift, /signup and any page added later
- * quietly asked search engines to treat it as a copy of the homepage. The
- * layout no longer sets one; the homepage says it here, for itself only.
+ * It replaced two landing experiences - the welcome screen that covered "/"
+ * for new visitors (lib/welcome-entry, now retired; /start redirects here) and
+ * the booking-panel homepage under it - with one server-rendered page that
+ * leads with "Handyman Membership" and shows the four plans, with prices and
+ * what each includes, before anyone creates an account. Choose plan starts
+ * the purchase path at /join. One-Time Visit and Full Day keep their booking
+ * paths, linked in the navigation and in a small section near the end. The
+ * Free Visit is no longer offered here or in the signup path; /book/free
+ * still works for the links that already point to it.
  *
- * TITLE. The homepage is where the Google Business Profile's website link
- * lands, so it is the page Google weighs for ordinary "handyman" searches near
- * Lindenhurst. It used to be titled only for the membership ("Handyman
- * Membership for Long Island Homes"), which describes the product nobody has
- * heard of yet and undersells the plain answer to "I need a handyman". The
- * title now leads with that and keeps the membership beside it. Every fact in
- * the description is published elsewhere on the site and verified: a Free
- * Visit to go over the to-do list (no labor), $99 One-Time Visit, plans from
- * $149 a month, Nassau and Suffolk.
- *
- * The page body is unchanged and still a client component.
+ * Everything on the page is rendered on the server (ISR, hourly), so the H1,
+ * the plan prices, the FAQ and the reviews are in the HTML.
  */
-const TITLE = "Long Island Handyman & Handyman Membership | Profixter";
+const TITLE = "Handyman Membership on Long Island | Profixter";
 const DESCRIPTION =
-  "A Long Island handyman for the small jobs around your home, from a local team in Lindenhurst. Start with a free visit to go over your to-do list, then book a $99 One-Time Visit or a handyman membership from $149/month. Nassau and Suffolk.";
+  "A local handyman membership for Nassau and Suffolk homes. Plans from $149/month: 90-minute visits for small repairs, booked online, as often as you need. Month to month.";
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -48,31 +49,85 @@ export const metadata: Metadata = {
   },
   /* Gridinsoft domain-ownership check; it only looks at the homepage. */
   other: {
-    "gridinsoft-key":
-      "y6sco6rdbtvl1pk3f4gtfitfqd5ovg3o57dhag4ludnhixov36qy0d1l2g3joz6f",
+    "gridinsoft-key": "y6sco6rdbtvl1pk3f4gtfitfqd5ovg3o57dhag4ludnhixov36qy0d1l2g3joz6f",
   },
 };
 
-/*
- * FAQPage markup for the questions the homepage actually shows, built from the
- * same list HomeLanding renders so the two cannot drift apart. Answers are the
- * visible text; the "see also" links stay on the page only.
- */
+const API = process.env.NEXT_PUBLIC_API_URL || "https://api.profixter.com";
+
+async function getJson<T>(path: string): Promise<T | null> {
+  try {
+    const r = await fetch(`${API}${path}`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(4000) });
+    return r.ok ? ((await r.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/* A review as Google has it, shortened at a sentence end (never reworded) and signed with a first name and initial. */
+function excerpt(text: string, max = 230) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "));
+  return end > 80 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+}
+function signature(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "Google reviewer";
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
+}
+
+async function loadHomeData(): Promise<HomeData> {
+  type Reviews = { ok?: boolean; rating?: number; googleUrl?: string; reviews?: Array<{ author_name: string; rating: number; text: string }> };
+  type Visit = { enabled?: boolean; priceCents?: number; allowedServices?: string[]; approximateHours?: number };
+  const [reviews, oneTime, fullDay] = await Promise.all([
+    getJson<Reviews>("/api/google/reviews"),
+    getJson<Visit>("/api/bookings/one-time/config"),
+    getJson<Visit>("/api/bookings/full-day/config"),
+  ]);
+  const picked: HomeReview[] = (reviews?.ok ? reviews.reviews || [] : [])
+    .filter((r) => r.rating === 5 && r.text && r.text.trim().length >= 80)
+    .slice(0, 3)
+    .map((r) => ({ text: excerpt(r.text), by: signature(r.author_name) }));
+  return {
+    rating: reviews?.ok && reviews.rating ? Number(reviews.rating) : null,
+    googleUrl: reviews?.ok ? reviews.googleUrl || null : null,
+    reviews: picked,
+    services: (oneTime?.allowedServices || []).slice(0, 16),
+    oneTimePrice: oneTime?.enabled && oneTime.priceCents ? oneTime.priceCents / 100 : null,
+    fullDayPrice: fullDay?.enabled && fullDay.priceCents ? fullDay.priceCents / 100 : null,
+    fullDayHours: fullDay?.approximateHours || null,
+  };
+}
+
+/* FAQPage markup for exactly the questions the page shows (one list, lib/membership-faq). */
 const FAQ_JSON_LD = {
   "@context": "https://schema.org",
   "@type": "FAQPage",
-  mainEntity: HOME_FAQ.map((item) => ({
+  mainEntity: MEMBERSHIP_FAQ.map((item) => ({
     "@type": "Question",
     name: item.q,
     acceptedAnswer: { "@type": "Answer", text: item.a },
   })),
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  const data = await loadHomeData();
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSON_LD) }} />
-      <HomePageClient />
+      <div className="min-h-screen bg-white">
+        <div className="sticky top-0 z-50">
+          <Header />
+        </div>
+        <HomeShell>
+          <MembershipHome data={data} />
+        </HomeShell>
+        <div className="relative z-20">
+          <Footer />
+        </div>
+      </div>
     </>
   );
 }

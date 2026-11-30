@@ -24,7 +24,12 @@ const DESCRIPTION = `Compare Profixter's four handyman membership plans, from $$
 export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESCRIPTION,
-  alternates: { canonical: "/membership/plans" },
+  /*
+   * 2026-12: the homepage is the membership page now, with the same plans and
+   * prices, so this page (kept for its links: ad cancel URLs, ?plan=, members
+   * adding a home) points search engines there instead of competing with it.
+   */
+  alternates: { canonical: "/" },
   openGraph: {
     title: TITLE,
     description: DESCRIPTION,

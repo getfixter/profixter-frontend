@@ -54,6 +54,7 @@ import type { AppleCredential } from "@/app/components/auth/AppleAuth";
 import { useCompleteSignIn, type AuthMethod } from "@/app/components/auth/useCompleteSignIn";
 import { hasBookableDraft, loadDraft } from "@/lib/booking-draft";
 import { loadHandymanDraft } from "@/lib/handyman-draft";
+import { loadJoinDraft } from "@/lib/join-draft";
 import { afterLayout, revealFirstError } from "@/lib/form-guide";
 
 /*
@@ -157,6 +158,18 @@ export default function SignUpPage() {
         const name = `${handyman.plan.charAt(0).toUpperCase()}${handyman.plan.slice(1)}`;
         nextCarry = { kind: "plan", label: `${name} membership, ${handyman.cycle === "annual" ? "annual" : "monthly"}` };
       }
+    } else if (next.startsWith("/join")) {
+      /*
+       * The membership homepage's purchase path (2026-12): the plan and visit
+       * are chosen and the mobile typed, so the page names the plan and the
+       * number is filled in - one tap sends the code.
+       */
+      const join = loadJoinDraft();
+      if (join?.plan) {
+        const name = `${join.plan.charAt(0).toUpperCase()}${join.plan.slice(1)}`;
+        nextCarry = { kind: "plan", label: `${name} membership, ${join.cycle === "annual" ? "annual" : "monthly"}` };
+      }
+      if (join?.phone) welcomePhone = formatPhoneInput(join.phone);
     } else if (next.startsWith("/start")) {
       /*
        * The welcome entry (2026-11-19): they already typed their name, mobile
@@ -828,8 +841,11 @@ export default function SignUpPage() {
           </p>
         ) : null}
 
-        {/* Not to somebody in the middle of a paid booking (Book a Handyman): it is not what they are doing. */}
-        {screen === "methods" && carry?.kind !== "plan" && mode === "signup" && !returnTo.startsWith("/book/handyman") ? (
+        {/*
+          Only on the way to the Free Visit itself (2026-12: the Free Visit left the
+          homepage and the primary signup path; /book/free still works for its links).
+        */}
+        {screen === "methods" && carry?.kind !== "plan" && mode === "signup" && returnTo.startsWith("/book/free") ? (
           <p className="auth-reassure">
             <b>Free visit available.</b> No card required.
           </p>

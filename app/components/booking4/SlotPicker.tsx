@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { getMonthAvailability, getTimeSlots } from "@/lib/booking-service";
 import { getBookableSlots, normalizeDayAvailability, type AvailabilitySlot } from "@/lib/booking-calendar-availability";
 
@@ -68,6 +69,9 @@ export default function SlotPicker({
   onChange,
   visit,
   held,
+  onUserPick,
+  onNoOpenings,
+  emptyNote,
 }: {
   date: string;
   time: string;
@@ -75,6 +79,16 @@ export default function SlotPicker({
   visit?: "membership";
   /** The time this customer is holding: the calendar counts it as taken, but it is theirs. */
   held?: { date: string; time: string } | null;
+  /**
+   * A person tapped a day or a time (never called for the earliest opening the
+   * picker preselects, or a replacement it chooses), so a funnel can tell an
+   * explicit choice from an automatic one.
+   */
+  onUserPick?: (kind: "day" | "time", next: { date: string; time: string }) => void;
+  /** The calendar loaded and has no opening at all in the days shown. */
+  onNoOpenings?: () => void;
+  /** Replaces the default "no openings" sentence. */
+  emptyNote?: ReactNode;
 }) {
   const today = ymdInNY(new Date());
   const days = useMemo(() => Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(today, i)), [today]);
@@ -175,8 +189,17 @@ export default function SlotPicker({
 
   const pickDay = (ymd: string) => {
     setNotice("");
-    onChange({ date: ymd, time: firstOpen(slotsFor(ymd)) });
+    const next = { date: ymd, time: firstOpen(slotsFor(ymd)) };
+    onChange(next);
+    onUserPick?.("day", next);
   };
+  const noOpenings = byDay !== undefined && openDays.length === 0;
+  const reportedEmpty = useRef(false);
+  useEffect(() => {
+    if (!noOpenings || reportedEmpty.current) return;
+    reportedEmpty.current = true;
+    onNoOpenings?.();
+  }, [noOpenings, onNoOpenings]);
 
   return (
     <div data-slot-picker>
@@ -195,7 +218,7 @@ export default function SlotPicker({
             })}
       </div>
       {byDay !== undefined && openDays.length === 0 && (
-        <p className="bk-note">No openings in the next few weeks. Please call us at 631-599-1363.</p>
+        emptyNote ?? <p className="bk-note">No openings in the next few weeks. Please call us at 631-599-1363.</p>
       )}
       {date && openDays.length > 0 && (
         <div className="bk-times" role="group" aria-label="Choose a time">
@@ -217,6 +240,7 @@ export default function SlotPicker({
                     ? () => {
                         setNotice("");
                         onChange({ date, time: t });
+                        onUserPick?.("time", { date, time: t });
                       }
                     : undefined
                 }

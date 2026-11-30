@@ -167,9 +167,16 @@ const shot = async (page, name) => {
     await page.click('.plan-box__cycle:has-text("Annual")');
     await page.waitForTimeout(500);
     await page.click(".plan-box__cta");
-    await page.waitForURL(/\/book\/handyman/, { timeout: 20000 });
-    const url = new URL(page.url());
-    check(`${tag}: a plan button opens the booking flow first, with the plan and cycle`, url.searchParams.get("membership") === "plus" && url.searchParams.get("cycle") === "annual", page.url());
+    /*
+     * 2026-12: a plan button now opens the membership homepage's purchase path
+     * (/join, scripts/test_membership_home_e2e.js), with the plan and cycle.
+     * Book a Handyman's own membership path still serves its links
+     * (/book/handyman?membership=), and the rest of this suite walks it there.
+     */
+    await page.waitForURL(/\/join/, { timeout: 20000 });
+    await page.locator("[data-join-plan]").waitFor({ timeout: 20000 });
+    check(`${tag}: a plan button opens the purchase path with the plan and cycle`, await page.evaluate(() => { const d = JSON.parse(localStorage.getItem("pf_join") || "{}"); return d.plan === "plus" && d.cycle === "annual"; }), page.url());
+    await page.goto(`${BASE}/book/handyman?membership=plus&cycle=annual`, { waitUntil: "networkidle" });
     const booker = page.locator("[data-handyman-booker]");
     await booker.waitFor({ timeout: 15000 });
     check(`${tag}: step 1 is the job`, (await booker.getAttribute("data-step")) === "1" && (await page.locator("#bk-task").count()) === 1);
@@ -216,7 +223,9 @@ const shot = async (page, name) => {
     await page.click("#plan-tab-Plus");
     await page.waitForTimeout(400);
     await page.click(".plan-box__cta");
-    await page.waitForURL(/\/book\/handyman/, { timeout: 20000 });
+    // 2026-12: the plans page opens /join; Book a Handyman's membership path is opened directly below (its links still work).
+    await page.waitForURL(/\/join/, { timeout: 20000 });
+    await page.goto(`${BASE}/book/handyman?membership=plus&cycle=monthly`, { waitUntil: "networkidle" });
     const booker = page.locator("[data-handyman-booker]");
     await booker.waitFor({ timeout: 15000 });
     const banner = booker.locator("[data-chosen-plan]");

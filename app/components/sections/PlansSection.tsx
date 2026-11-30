@@ -13,6 +13,7 @@ import { useContactCompletion } from "@/app/components/auth/ContactCompletion";
 import { afterLayout, keepInView } from "@/lib/form-guide";
 import type { PlanType } from "@/lib/stripe-links";
 import type { Address } from "@/lib/auth-service";
+import { funnel } from "@/lib/funnel";
 import { trackEvent, trackInitiateCheckout } from "@/lib/analytics";
 import { trackStep } from "@/lib/meta";
 import WelcomeOfferBanner from "@/app/components/membership/WelcomeOfferBanner";
@@ -767,7 +768,9 @@ export default function PlansSection({ hideCancellationUi = false, compact = fal
       leavingWithPlan.current = true;
       trackEvent("plan_selected", { plan: planType, billing_cycle: billing, signed_in: Boolean(user), flow: "book_first" });
       trackStep("plan_selected");
-      window.location.href = `/book/handyman?membership=${encodeURIComponent(planType)}&cycle=${encodeURIComponent(billing)}`;
+      // The one purchase path (2026-12): /join, as from the homepage plans.
+      funnel("plan_selected", { plan: planType, cycle: billing });
+      window.location.href = `/join?plan=${encodeURIComponent(planType)}&cycle=${encodeURIComponent(billing)}`;
       return;
     }
 

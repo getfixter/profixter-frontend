@@ -47,10 +47,10 @@ export default function StickyMobileCTA() {
           See plans, from $149/mo
         </Link>
       ) : (
-        /* Cold traffic gets the offer, not an account chore. */
-        <Link href="/book/free" className="ui-btn ui-btn--primary ui-btn--block sticky-cta__offer">
-          <span>Book your free visit</span>
-          <span className="sticky-cta__note">We go over your to-do list · No account needed</span>
+        /* The plans, with prices (2026-12: the Free Visit left the primary path). */
+        <Link href="/#plans" className="ui-btn ui-btn--primary ui-btn--block sticky-cta__offer">
+          <span>Choose a plan</span>
+          <span className="sticky-cta__note">From $149/month · month to month</span>
         </Link>
       )}
     </div>

@@ -23,6 +23,8 @@ const hiddenPathPrefixes = [
   "/sign",
   "/signin",
   "/signup",
+  // The membership purchase path has its own bottom action bar.
+  "/join",
   "/register",
   "/forgot-password",
   "/july4",
@@ -56,7 +58,8 @@ function buildItems({ homeHref, isMember }: { homeHref: string; isMember: boolea
     // Projects and Account for them. "Plans", and straight to the prices - it
     // was "Membership" -> /membership, one page short of what anything costs.
     label: "Plans",
-    href: "/membership/plans",
+    // The plans live on the homepage (2026-12).
+    href: "/#plans",
     match: (pathname) =>
       pathname === "/membership" || pathname === "/membership-info" || pathname === "/membership/plans",
     icon: (
