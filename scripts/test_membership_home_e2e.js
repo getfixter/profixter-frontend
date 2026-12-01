@@ -93,7 +93,12 @@ async function runPurchase(browser, db, kind, phoneDigits) {
   const res = await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
   check(W("homepage answers 200"), res.status() === 200);
   const html = await (await fetch(`${BASE}/`)).text();
-  check(W("server HTML has one H1 \"Handyman Membership\" and all four prices"), (html.match(/<h1[\s>]/g) || []).length === 1 && /<h1[^>]*>Handyman Membership<\/h1>/.test(html) && ["$149", "$249", "$349", "$499"].every((p) => html.includes(p)));
+  check(W("server HTML has one H1 \"Your handyman, every month.\" and all four prices"), (html.match(/<h1[\s>]/g) || []).length === 1 && /<h1[^>]*>Your handyman, every month\.<\/h1>/.test(html.replace(/<\/?span[^>]*>/g, "").replace(/>\s+/g, ">").replace(/\s+</g, "<")) && ["$149", "$249", "$349", "$499"].every((p) => html.includes(p)));
+  // The hero button goes straight to the plan cards.
+  await page.locator('a[data-action="hero-choose-plan"]').click();
+  await page.waitForTimeout(900);
+  check(W("hero \"See plans\" lands on the plan cards"), (await page.locator('a[data-action="hero-choose-plan"]').innerText()).trim() === "See plans" && page.url().endsWith("#plans") && (await page.locator('[data-plan-card="basic"]').boundingBox()).y < (kind === "phone" ? 844 : 860));
+  await page.evaluate(() => window.scrollTo(0, 0));
   check(W("no Free Visit on the homepage or in its header"), !/book\/free|Free Visit|free visit/i.test(await page.locator("main.mh, header").first().innerText()) && (await page.locator('a[href="/book/free"]').count()) === 0);
   check(W("One-Time Visit and Full Day keep their booking paths"), (await page.locator('a[data-action="one-time-visit"][href="/book/handyman"]').count()) === 1 && (await page.locator('a[data-action="full-day"][href="/book?visit=full-day"]').count()) === 1);
   await page.locator('[data-cycle="annual"]').click();

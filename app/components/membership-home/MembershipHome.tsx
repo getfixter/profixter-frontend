@@ -1,7 +1,7 @@
 import Link from "next/link";
 import "./membership-home.css";
 import PlanPicker from "./PlanPicker";
-import { CATALOG, money } from "@/lib/membership-catalog";
+import { money } from "@/lib/membership-catalog";
 import { MEMBERSHIP_FAQ } from "@/lib/membership-faq";
 
 export type HomeReview = { text: string; by: string };
@@ -14,8 +14,6 @@ export type HomeData = {
   fullDayPrice: number | null;
   fullDayHours: number | null;
 };
-
-const LOWEST = Math.min(...CATALOG.map((p) => p.monthly));
 
 /**
  * The membership homepage body (server component). Order follows the
@@ -39,13 +37,13 @@ export default function MembershipHome({ data }: { data: HomeData }) {
             <span className="mh-dot" aria-hidden="true" />
             Nassau &amp; Suffolk, Long Island
           </span>
-          <h1 id="mh-title">Handyman Membership</h1>
-          <p className="mh-hero__lede">
-            A local handyman team for the small jobs around your home. One monthly price from {money(LOWEST)}. 90-minute visits, booked online, as often as you need.
-          </p>
+          <h1 id="mh-title">
+            Your handyman, <span className="mh-keep">every month.</span>
+          </h1>
+          <p className="mh-hero__lede">A month-to-month handyman membership for Long Island homeowners. Choose a plan and book your first visit.</p>
           <div className="mh-hero__row">
             <a href="#plans" className="mh-btn mh-btn--primary" data-action="hero-choose-plan">
-              Choose plan
+              See plans
             </a>
             {data.rating ? (
               <a href="#reviews" className="mh-proof">

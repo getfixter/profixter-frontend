@@ -146,6 +146,17 @@
   font-weight: 750;
   color: var(--mh-ink);
 }
+/* "every month." stays together, so the headline breaks after "handyman," instead of leaving "month." alone. */
+.mh-keep {
+  white-space: nowrap;
+}
+/* Phones draw the site at 0.82 scale (app/mobile-scale.css): 54px renders as a 44px tap target. */
+@media (max-width: 767px) {
+  .mh-hero .mh-btn {
+    min-height: 54px;
+    padding: 0 26px;
+  }
+}
 .mh-hero__lede {
   margin: 16px 0 0;
   max-width: 600px;
