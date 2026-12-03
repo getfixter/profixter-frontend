@@ -2,20 +2,20 @@
 
 /**
  * The 30-second view: is Profixter gaining paying customers, at what cost,
- * with room in the calendar, and what is the AI operation costing.
+ * with room in the calendar.
  *
  * Numbers come from the same endpoints as the Overview (last 30 days) and the
  * Growth summary, so there is one definition of each. Anything not connected
  * says so instead of showing a zero.
  *
  * Growth and Overview are separate sections. Someone with Growth but not
- * Overview gets only the Growth tiles (calendar, AI operations): the business
+ * Overview gets only the Growth tile (calendar): the business
  * tiles are Overview data, which the server would refuse them anyway.
  */
 
 import { useEffect, useState } from "react";
 import { getOverview, money, num, type Overview } from "@/lib/admin-overview";
-import { getAgents, pct, type AgentsStatus, type CapacityOutlook } from "@/lib/admin-growth";
+import { pct, type CapacityOutlook } from "@/lib/admin-growth";
 import { can, PERM } from "@/lib/admin-access";
 import { useAuth } from "@/lib/useAuth";
 
@@ -39,11 +39,9 @@ export default function HealthStrip({ capacity }: { capacity: CapacityOutlook | 
   const { user } = useAuth();
   const showOverview = can(user, PERM.ANALYTICS_READ);
   const [o, setO] = useState<Overview | null>(null);
-  const [agents, setAgents] = useState<AgentsStatus | null>(null);
 
   useEffect(() => {
     if (showOverview) getOverview({ range: "30d" }).then(setO).catch(() => setO(null));
-    getAgents().then(setAgents).catch(() => setAgents(null));
   }, [showOverview]);
 
   const k = o?.kpis;
@@ -52,7 +50,7 @@ export default function HealthStrip({ capacity }: { capacity: CapacityOutlook | 
   const cac = spend?.connected && spend.totalCents != null && newPaying ? Math.round(spend.totalCents / newPaying) : null;
 
   return (
-    <div className={`grid grid-cols-2 gap-3 ${showOverview ? "md:grid-cols-4 xl:grid-cols-7" : ""}`}>
+    <div className={`grid grid-cols-2 gap-3 ${showOverview ? "md:grid-cols-3 xl:grid-cols-6" : ""}`}>
       {showOverview && (
         <>
           <Tile
@@ -81,20 +79,6 @@ export default function HealthStrip({ capacity }: { capacity: CapacityOutlook | 
         value={capacity?.utilization != null ? pct(capacity.utilization) : "—"}
         sub={capacity?.capacity ? `${capacity.booked} of ${capacity.capacity} visit slots booked` : "calendar unavailable"}
         tone={capacity?.signal === "near_full" ? "amber" : "slate"}
-      />
-      <Tile
-        label="AI operations, this month"
-        value={agents ? money(Math.round(agents.spentThisMonthCents)) : "—"}
-        sub={
-          agents
-            ? agents.enabled
-              ? `of ${money(agents.monthlyBudgetCents)} cap · metered`
-              : agents.keyConfigured
-              ? "agents switched off"
-              : "waiting for the Claude API key"
-            : "loading"
-        }
-        tone={agents?.enabled ? "green" : "amber"}
       />
     </div>
   );

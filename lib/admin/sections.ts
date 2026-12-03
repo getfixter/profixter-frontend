@@ -87,7 +87,7 @@ export const SECTIONS: Record<SectionId, Section> = {
   "work-photos": { id: "work-photos", href: "/admin/work-photos", label: "Photos", description: "Send photos of finished work", icon: "photos" },
   promotion: { id: "promotion", href: "/admin/promotion", label: "Promotion Popup", description: "The visitor promotion", icon: "promotion" },
   activity: { id: "activity", href: "/admin/activity", label: "Activity Log", description: "Who changed what", icon: "activity" },
-  assistant: { id: "assistant", href: "/admin/assistant", label: "Assistant", description: "Growth agents, approvals and capacity", icon: "assistant" },
+  assistant: { id: "assistant", href: "/admin/assistant", label: "Assistant", description: "Approvals, email playbooks and capacity", icon: "assistant" },
   "sales-today": { id: "sales-today", href: "/admin/sales-today", label: "Today", description: "Follow-ups, new leads and your bonus", icon: "day" },
   "sales-leads": { id: "sales-leads", href: "/admin/sales-leads", label: "Leads", description: "Your assigned leads", icon: "phone" },
   "sales-earnings": { id: "sales-earnings", href: "/admin/sales-earnings", label: "Earnings", description: "Sales, bonus and weekly statements", icon: "earnings" },

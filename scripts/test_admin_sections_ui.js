@@ -269,7 +269,7 @@ const SECTIONS = [
   { id: "recent-work", route: "/admin/recent-work", ready: "img", user: OWNER, dataText: /Kitchen p1/ },
   { id: "promotion", route: "/admin/promotion", ready: "[data-promotion-editor]", user: OWNER, dataText: /Winter tune-up/ },
   { id: "activity", route: "/admin/activity", ready: "[data-activity-log]", user: OWNER, dataText: /Employee Disabled|Old Fixter/ },
-  { id: "assistant", route: "/admin/assistant", ready: "[data-view-toggle]", user: OWNER, dataText: /SEO page/ },
+  { id: "assistant", route: "/admin/assistant", ready: "[data-growth-status]", user: OWNER, dataText: /SEO page/ },
   { id: "work-photos", route: "/admin/work-photos", ready: "[data-section=work-photos]", user: FIELD, dataText: /1001/ },
 ];
 
@@ -646,10 +646,10 @@ const VIEWPORTS = [
   {
     console.log("\n--- assistant ---");
     const { ctx, page, errors } = await open(browser, { user: OWNER, width: 390, height: 844 });
-    await go(page, "/admin/assistant", "[data-view-toggle]");
+    await go(page, "/admin/assistant", "[data-growth-status]");
     const t = await page.locator("body").innerText();
-    check("assistant opens on the classic panel", (await page.locator("[data-view-toggle=office]").count()) === 1);
-    check("the 3D office toggle is labelled optional", /Open the 3D office \(optional\)/.test(t));
+    // The Kingdom agents were retired 2026-12-03: no 3D office, agents panel, run or chat controls.
+    check("assistant has no agent controls left", (await page.locator("[data-view-toggle]").count()) === 0 && !/3D office|Run now|King Arthur|Odysseus|Leonidas|Marcus|AI operations/.test(t), t.slice(0, 200));
     check("no automatic-promotion countdown", !/until it runs on its own|Will run on its own/.test(t));
     check("backend capability text is shown as sent", /Drafts a page for owner review/.test(t));
     check("assistant: no page errors", errors.length === 0, errors.join(" | "));

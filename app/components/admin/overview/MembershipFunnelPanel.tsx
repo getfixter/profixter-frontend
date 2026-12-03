@@ -85,7 +85,12 @@ export default function MembershipFunnelPanel() {
     setData(null);
     setError("");
     API.get<Report>("/api/admin/overview/membership-funnel", { params: { days }, timeout: 20000 })
-      .then((r) => live && setData(r.data))
+      // A reply that is not the report (an old API, a proxy page) is an error, never a crash of the Overview.
+      .then((r) => {
+        if (!live) return;
+        if (r.data?.window && r.data?.totals && Array.isArray(r.data?.cohort)) setData(r.data);
+        else setError("The membership funnel could not be loaded.");
+      })
       .catch(() => live && setError("The membership funnel could not be loaded."));
     return () => {
       live = false;

@@ -31,7 +31,6 @@ import {
 } from "@/lib/admin-growth";
 import { useAuth } from "@/lib/useAuth";
 import { isAdminUser } from "@/lib/auth-routing";
-import AgentsPanel from "./AgentsPanel";
 import HealthStrip from "./HealthStrip";
 import PlaybooksPanel from "./PlaybooksPanel";
 import ConversationsPanel from "./ConversationsPanel";
@@ -564,7 +563,6 @@ export default function GrowthModule() {
           </div>
           <ActivityCard recent={data.queue.recent} shadow={data.queue.shadow} />
           <ConversationsPanel />
-          <AgentsPanel owner={owner} />
           <PlaybooksPanel owner={owner} />
         </>
       ) : null}
