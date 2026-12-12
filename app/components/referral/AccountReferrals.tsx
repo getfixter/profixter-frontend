@@ -5,6 +5,8 @@ import "./referral.css";
 import ReferralPopup from "./ReferralPopup";
 import { getMyReferrals, money, rememberPopup, savePayee, type MyReferrals, type PayeeInput, type ReferralReward } from "@/lib/referral";
 import { readApiError, startReauth, verifyReauth } from "@/lib/auth2";
+import { shareMessage } from "@/lib/referral";
+import { writeToClipboard } from "@/lib/utils/clipboard";
 
 /**
  * The account's referral card: the way into the referral popup, and the
@@ -33,6 +35,33 @@ export default function AccountReferrals({
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string>("");
+  const [shareState, setShareState] = useState<"" | "shared" | "copied" | "copy_failed">("");
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => {
+    setCanShare(typeof (navigator as Navigator & { share?: unknown }).share === "function");
+  }, []);
+
+  /* One link: the phone's share sheet when there is one, Copy always (mobile redesign, 2026-12). */
+  const url = data?.url || "";
+  const share = useCallback(async () => {
+    if (!url) return;
+    const payload = { title: "Profixter", text: shareMessage(url).replace(` ${url}`, ""), url };
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (typeof nav.share === "function" && (!nav.canShare || nav.canShare(payload))) {
+      try {
+        await nav.share(payload);
+        setShareState("shared");
+        return;
+      } catch (e) {
+        if ((e as DOMException)?.name === "AbortError") return;
+      }
+    }
+    setShareState((await writeToClipboard(url)) ? "copied" : "copy_failed");
+  }, [url]);
+  const copy = useCallback(async () => {
+    if (!url) return;
+    setShareState((await writeToClipboard(url)) ? "copied" : "copy_failed");
+  }, [url]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,11 +106,42 @@ export default function AccountReferrals({
       <p className="acct-card__text">
         Get up to <b className="rf-card__amount">$149</b> per referral. The Basic plan qualifies, too.
       </p>
+      {url ? (
+        <input className="rf-link" readOnly value={url} aria-label="Your referral link" onFocus={(e) => e.currentTarget.select()} data-account-referral-url="" />
+      ) : error ? (
+        <p className="rf-status rf-status--err" role="alert">
+          {error}{" "}
+          <button type="button" className="ui-link" onClick={() => void load()}>
+            Try again
+          </button>
+        </p>
+      ) : null}
       <div className="acct-card__actions">
-        <button type="button" className="ui-btn ui-btn--accent ui-btn--sm" onClick={() => setOpen(true)} data-open-referral="">
-          Share my link
+        {canShare ? (
+          <button type="button" className="ui-btn ui-btn--accent ui-btn--sm" onClick={share} disabled={!url} data-referral-share-inline="">
+            Share
+          </button>
+        ) : null}
+        <button type="button" className={`ui-btn ${canShare ? "ui-btn--secondary" : "ui-btn--accent"} ui-btn--sm`} onClick={copy} disabled={!url} data-referral-copy="">
+          Copy link
+        </button>
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setOpen(true)} data-open-referral="">
+          How it works
         </button>
       </div>
+      {shareState === "copied" ? (
+        <p className="rf-status rf-status--ok" role="status" data-referral-status="copied">
+          Link copied. Paste it in a text or email to a friend.
+        </p>
+      ) : shareState === "shared" ? (
+        <p className="rf-status rf-status--ok" role="status" data-referral-status="shared">
+          Thanks for sharing.
+        </p>
+      ) : shareState === "copy_failed" ? (
+        <p className="rf-status" role="status" data-referral-status="copy_failed">
+          Press and hold the link above to copy it.
+        </p>
+      ) : null}
 
       {rewards.length ? (
         <ul className="rf-list" data-referral-rewards="">

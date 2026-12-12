@@ -48,7 +48,7 @@ export default function StickyMobileCTA() {
         </Link>
       ) : (
         /* The plans, with prices (2026-12: the Free Visit left the primary path). */
-        <Link href="/#plans" className="ui-btn ui-btn--primary ui-btn--block sticky-cta__offer">
+        <Link href="/membership/plans" className="ui-btn ui-btn--primary ui-btn--block sticky-cta__offer">
           <span>Choose a plan</span>
           <span className="sticky-cta__note">From $149/month · month to month</span>
         </Link>

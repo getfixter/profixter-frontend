@@ -80,7 +80,7 @@ export const PLAN_DETAILS: PlanDetails[] = [
     subtitle: "Everything in Premium, plus",
     features: [
       "Book up to 2 visits at a time, as often as you need",
-      "2 Priority Visits per month",
+      "1 Priority (emergency) Visit per month",
       "1 full-day visit per month (up to 8 hours)",
       "Each standard visit covers up to 90 minutes of work",
       "Full-day visit must be scheduled in advance",

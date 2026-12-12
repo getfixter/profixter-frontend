@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import HomeMarketing from "@/app/components/sections/HomeMarketing";
 import RoleEntryGate from "@/app/components/auth/RoleEntryGate";
 import { useAuth } from "@/lib/useAuth";
 import { hasActiveMembership } from "@/lib/auth-routing";
@@ -27,13 +26,10 @@ export default function HomeShell({ children }: { children: ReactNode }) {
     if (!isMember) funnel("home_view");
   }, [isLoading, isAuthenticated, isMember]);
 
+  // Everyone books from the same homepage (2026-12): a member's included visit is one of the booker's choices.
   return (
     <RoleEntryGate>
-      {isMember ? (
-        <HomeMarketing />
-      ) : (
-        <div className="mh-gate">{children}</div>
-      )}
+      <div className="mh-gate">{children}</div>
     </RoleEntryGate>
   );
 }

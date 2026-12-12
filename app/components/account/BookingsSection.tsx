@@ -9,6 +9,7 @@ import { libraryLabel } from "@/lib/booking-library";
 import { LibraryThumb } from "@/app/components/booking/PhotoLibraryPicker";
 import { reviewHref } from "@/lib/google-review";
 import UpgradeVisitSheet from "@/app/components/account/UpgradeVisitSheet";
+import RescheduleSheet from "@/app/components/account/RescheduleSheet";
 import { fetchPaymentStatus, paymentNotice, paymentStateSettles, type BookingUpgrade, type PaymentNotice, type PaymentStatus } from "@/lib/visit-upgrade";
 
 type Booking = {
@@ -274,6 +275,16 @@ function CancelModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  // Escape keeps the visit, like the Keep visit button (mobile redesign, 2026-12).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open || !booking) return null;
 
   return (
@@ -283,6 +294,10 @@ function CancelModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-visit-title"
+        data-cancel-visit-dialog
         className="w-full sm:max-w-[460px] bg-white rounded-t-[10px] sm:rounded-[8px] border border-[#E0E6F5] p-5 sm:p-6"
         onClick={(e) => e.stopPropagation()}
         style={{ boxShadow: "0 -8px 60px rgba(0,0,0,0.18)" }}
@@ -291,7 +306,7 @@ function CancelModal({
           <div className="w-10 h-1 rounded-full bg-[#E2E8F0]" />
         </div>
 
-        <div className="text-[18px] font-bold text-[#313234] mb-1">Cancel this visit?</div>
+        <div id="cancel-visit-title" className="text-[18px] font-bold text-[#313234] mb-1">Cancel this visit?</div>
         <div className="text-[14px] text-[#6A6D71] mb-4">
           <div className="mt-1.5">
             <span className="font-semibold text-[#313234]">When:</span>{" "}
@@ -314,6 +329,8 @@ function CancelModal({
             type="button"
             onClick={onClose}
             disabled={loading}
+            autoFocus
+            data-action="keep-visit"
             className="flex-1 py-3 rounded-[8px] border border-[#E0E6F5] bg-white text-[#313234] font-semibold text-[14px] hover:bg-[#F8FAFF] transition disabled:opacity-60"
           >
             Keep visit
@@ -556,6 +573,7 @@ function BookingCard({
   onCancelClick,
   onDetailsSaved,
   onUpgradeClick,
+  onRescheduleClick,
   cancelLoading,
 }: {
   booking: Booking;
@@ -563,6 +581,7 @@ function BookingCard({
   onCancelClick: (b: Booking) => void;
   onDetailsSaved: (booking: Booking) => void;
   onUpgradeClick: (b: Booking) => void;
+  onRescheduleClick: (b: Booking) => void;
   cancelLoading: boolean;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -572,6 +591,16 @@ function BookingCard({
   const memberCanSelfCancel = memberBooking && hasActiveMembershipForBooking(me, booking);
   const showCancel = canCancel(booking.status) && memberCanSelfCancel;
   const showCallToChange = canCancel(booking.status) && !memberCanSelfCancel;
+  /*
+   * Mobile redesign (2026-12): an included membership visit can be moved by
+   * the member, on the member calendar (BackEnd routes/myVisits.js applies
+   * the same rule). Paid visits and Full Days keep the call.
+   */
+  const showReschedule =
+    showCancel &&
+    booking.accessType === "membership" &&
+    !isFullDayVisit(booking) &&
+    (hoursUntilVisit(booking) ?? 0) > 0;
   const bookingId = booking.bookingNumber || booking._id.slice(-6).toUpperCase();
   const isOneTime = isOneTimeVisit(booking);
   const isFullDay = isFullDayVisit(booking);
@@ -724,7 +753,7 @@ function BookingCard({
                     : "w-full rounded-[8px] border border-[#D9E4FF] bg-[#F0F7FF] px-3 py-2.5 text-[13px] font-semibold text-[#1D4ED8] transition hover:bg-[#E6F0FF]"
                 }
               >
-                {booking.libraryReference && !booking.images?.length ? "Add real photos" : "Add notes/photos"}
+                {booking.libraryReference && !booking.images?.length ? "Add real photos" : "Edit details or photos"}
               </button>
             ) : (
               <div className="rounded-[8px] border border-[#E0E6F5] bg-[#F8FAFF] px-3 py-2.5 text-[12px] font-semibold text-[#6A6D71]">
@@ -735,9 +764,20 @@ function BookingCard({
         )}
 
         <div className="flex gap-2 pt-1">
+          {showReschedule && (
+            <button
+              type="button"
+              onClick={() => onRescheduleClick(booking)}
+              className="min-h-[44px] flex-1 rounded-[8px] border border-[#D9E4FF] bg-[#F0F7FF] py-2.5 text-[13px] font-semibold text-[#1D4ED8] transition hover:bg-[#E6F0FF]"
+              data-action="reschedule-visit"
+            >
+              Reschedule
+            </button>
+          )}
           {showCancel && (
             <button
               type="button"
+              data-action="cancel-visit"
               onClick={() => onCancelClick(booking)}
               disabled={cancelLoading}
               className="flex-1 py-2.5 rounded-[8px] text-[13px] font-semibold border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition disabled:opacity-60 disabled:cursor-not-allowed"
@@ -758,8 +798,8 @@ function BookingCard({
               className="flex-1 rounded-[8px] border border-[#D9E4FF] bg-[#F0F7FF] px-3 py-2.5 text-center text-[13px] font-semibold text-[#1D4ED8] transition hover:bg-[#E6F0FF]"
             >
               {isFullDay
-                ? "Need to change or cancel your Full Day? Call ProFixter at 631-599-1363"
-                : "Need to cancel or reschedule? Call 631-599-1363"}
+                ? "Change or cancel: call 631-599-1363"
+                : "Reschedule or cancel: call 631-599-1363"}
             </a>
           )}
           {isCompletedStatus(booking.status) && (
@@ -821,7 +861,8 @@ const FILTER_TABS: { key: FilterKey; label: string }[] = [
   { key: "cancelled", label: "Cancelled" },
 ];
 
-export default function BookingsSection() {
+export default function BookingsSection({ variant = "page" }: { variant?: "page" | "account" } = {}) {
+  const inAccount = variant === "account";
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -845,6 +886,8 @@ export default function BookingsSection() {
   }
 
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(null);
+  const [movedNotice, setMovedNotice] = useState("");
   const [cancelLoading, setCancelLoading] = useState(false);
   const [cancelError, setCancelError] = useState("");
   const [fullDayCancelNotice, setFullDayCancelNotice] = useState("");
@@ -1075,9 +1118,19 @@ export default function BookingsSection() {
     <div className="w-full">
       {/* Header */}
       <div className="mb-5">
-        <h2 className="text-[21px] font-bold text-[#313234]">My Visits</h2>
-        <p className="text-[13px] text-[#6A6D71] mt-0.5">Upcoming and past home visits</p>
+        <h2 className="text-[21px] font-bold text-[#313234]" id={inAccount ? "acct-visits" : undefined}>
+          {inAccount ? "Your visits" : "My Visits"}
+        </h2>
+        <p className="text-[13px] text-[#6A6D71] mt-0.5">
+          {inAccount ? "Edit, reschedule or cancel upcoming visits" : "Upcoming and past home visits"}
+        </p>
       </div>
+
+      {movedNotice ? (
+        <div className="mb-5 rounded-[8px] border border-[#D9E7D2] bg-[#F4F9F1] px-4 py-3" role="status" data-resched-done>
+          <p className="text-[13.5px] font-semibold text-[#1E4620]">{movedNotice}</p>
+        </div>
+      ) : null}
 
       {paymentFor ? (
         <div
@@ -1127,7 +1180,7 @@ export default function BookingsSection() {
       ) : null}
 
       {/* CTA strip */}
-      <div className="bg-white border border-[#E0E6F5] rounded-[8px] p-4 mb-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
+      {inAccount ? null : <div className="bg-white border border-[#E0E6F5] rounded-[8px] p-4 mb-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
         <div>
           <div className="text-[14px] font-semibold text-[#313234]">Questions or changes?</div>
           <div className="text-[13px] text-[#6A6D71] mt-0.5">
@@ -1138,7 +1191,7 @@ export default function BookingsSection() {
             and we&apos;ll help right away.
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Status filter tabs */}
       {!loading && !error && (
@@ -1216,6 +1269,10 @@ export default function BookingsSection() {
               me={me}
               onCancelClick={openCancel}
               onDetailsSaved={handleDetailsSaved}
+              onRescheduleClick={(target) => {
+                setMovedNotice("");
+                setRescheduleTarget(target);
+              }}
               onUpgradeClick={(target) => {
                 setUpgradeReturnedUnpaid(false);
                 setUpgradeTarget(target._id);
@@ -1264,6 +1321,21 @@ export default function BookingsSection() {
           onClose={() => {
             setUpgradeTarget(null);
             setUpgradeReturnedUnpaid(false);
+          }}
+        />
+      ) : null}
+
+      {rescheduleTarget ? (
+        <RescheduleSheet
+          bookingId={rescheduleTarget._id}
+          currentLabel={formatNY(rescheduleTarget.date)}
+          onClose={() => setRescheduleTarget(null)}
+          onMoved={(moved) => {
+            setBookings((prev) =>
+              prev.map((b) => (b._id === moved._id ? { ...b, date: String(moved.date), status: moved.status || b.status } : b))
+            );
+            setMovedNotice(`Your visit is now ${formatNY(String(moved.date))}. We emailed you the new time.`);
+            setRescheduleTarget(null);
           }}
         />
       ) : null}

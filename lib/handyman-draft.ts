@@ -48,7 +48,9 @@ export type HandymanDraft = {
   /** One id per press of Pay; kept until checkout opens so a retry reuses it. */
   clientRequestId: string;
   /** The choice they made at Step 4, so a return from Stripe lands back there. */
-  choice: "" | "member" | "one_time" | "membership";
+  choice: "" | "member" | "one_time" | "membership" | "full_day";
+  /** The day a Full Day is booked for (its own availability: a whole day, not the time picked first). */
+  fullDayDate?: string;
   plan: string;
   /** Monthly or annual, for the membership chosen at Step 4. */
   cycle?: "monthly" | "annual";
@@ -150,12 +152,19 @@ export function markHomeDraft(updatedAt: number) {
   }
 }
 
-/** The stored draft, if this tab's homepage booker wrote it last. */
+/**
+ * The stored draft, if this tab's homepage booker started it - including
+ * what the later steps (/book/handyman) added to it since. Mobile redesign
+ * (2026-12): the homepage is step one of the booking, so Back from the
+ * address or account step must find the job, time and address, not a blank
+ * calendar whose auto-picked time then overwrote them. A draft from another
+ * tab or an older visit carries no mark of this tab and is still left alone.
+ */
 export function loadOwnHomeDraft(): HandymanDraft | null {
   const saved = loadHandymanDraft();
   try {
     const mark = Number(sessionStorage.getItem(HOME_MARK) || 0);
-    return saved && mark > 0 && saved.updatedAt === mark ? saved : null;
+    return saved && mark > 0 && Number(saved.updatedAt || 0) >= mark ? saved : null;
   } catch {
     return null;
   }

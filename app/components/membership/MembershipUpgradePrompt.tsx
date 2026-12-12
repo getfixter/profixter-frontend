@@ -26,7 +26,8 @@ const PLAN_ORDER: PlanKey[] = ["basic", "plus", "premium", "elite"];
 /** Priority Visits are a plan benefit, so the prompt names the real numbers. */
 export const PRIORITY_VISITS_PER_MONTH: Partial<Record<PlanKey, number>> = {
   premium: 1,
-  elite: 2,
+  // 2026-12: Elite publishes one emergency (Priority) visit a month, like Premium. Owner decision pending for Elite members who joined under "two".
+  elite: 1,
 };
 
 export function planLabel(key: PlanKey) {

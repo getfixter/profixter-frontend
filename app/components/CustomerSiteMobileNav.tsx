@@ -59,7 +59,7 @@ function buildItems({ homeHref, isMember }: { homeHref: string; isMember: boolea
     // was "Membership" -> /membership, one page short of what anything costs.
     label: "Plans",
     // The plans live on the homepage (2026-12).
-    href: "/#plans",
+    href: "/membership/plans",
     match: (pathname) =>
       pathname === "/membership" || pathname === "/membership-info" || pathname === "/membership/plans",
     icon: (

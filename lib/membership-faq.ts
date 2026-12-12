@@ -25,7 +25,7 @@ export const MEMBERSHIP_FAQ: Array<{ q: string; a: string; link?: { href: string
   },
   {
     q: "How soon can I get a visit?",
-    a: "You pick your first visit when you join, from the open times on the calendar. After that, member visits are booked at least 7 days ahead. Premium and Elite include Priority Visits for jobs that can't wait, subject to availability.",
+    a: "You pick your first visit when you join, from the open times on the calendar. After that, you book each visit from the open times on the calendar. Premium and Elite include Priority Visits for jobs that can't wait, subject to availability.",
   },
   {
     q: "What if a job takes longer than 90 minutes?",

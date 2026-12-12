@@ -451,6 +451,8 @@ export interface FullDayBookingData {
   images: File[];
   /** A Profixter Library example key (see lib/booking-library). Never a photo. */
   libraryReference?: string;
+  /** "handyman": a canceled Stripe page returns to Book a Handyman (its draft) instead of the Full Day page. */
+  returnTo?: "handyman";
 }
 
 export const getFullDayConfig = async (): Promise<FullDayConfig> => {
@@ -485,6 +487,7 @@ async function postFullDay<T>(path: string, data: FullDayBookingData): Promise<T
   formData.append("date", data.date);
   formData.append("note", data.note);
   if (data.libraryReference) formData.append("libraryReference", data.libraryReference);
+  if (data.returnTo) formData.append("returnTo", data.returnTo);
   data.images.forEach((image) => formData.append("images", image));
   if (path.endsWith("/checkout")) appendCheckoutTracking(formData);
 

@@ -26,6 +26,7 @@ import { clearHandymanDraft } from "@/lib/handyman-draft";
 import { WELCOME_CHOICE_KEY, WELCOME_FLOW_KEY } from "@/lib/welcome-entry";
 import { clarityBookingEvent } from "@/lib/clarity";
 import { announceBookingSucceeded } from "@/lib/booking-events";
+import InstallAppCard from "@/app/components/pwa/InstallAppCard";
 
 const PHONE = "631-599-1363";
 const POLL_FAST_MS = 2000;
@@ -118,11 +119,16 @@ export default function PaidVisitStatus({ sessionId }: { sessionId?: string }) {
       </div>
     </>
   ) : (
-    <div className="pg-actions pg-actions--stack">
-      <Link href="/book#your-visits" className="ui-btn ui-btn--primary">
-        View my visits
-      </Link>
-    </div>
+    <>
+      <div className="pg-actions pg-actions--stack">
+        <Link href="/account" className="ui-btn ui-btn--primary" data-action="to-account">
+          Go to My Account
+        </Link>
+      </div>
+      <div className="mt-4">
+        <InstallAppCard context="booked" />
+      </div>
+    </>
   );
 
   if (phase === "loading" || (phase === "known" && st && (st.status === "awaiting_payment" || st.status === "payment_processing"))) {
@@ -166,7 +172,7 @@ export default function PaidVisitStatus({ sessionId }: { sessionId?: string }) {
       <Card tone="warn" eyebrow={KIND_LABEL[st.kind]} title="Payment not completed" status={st.status}>
         <p className="ui-body mt-3">Nothing was charged and the time was released. Your details are saved if you&apos;d like to try again.</p>
         <div className="pg-actions pg-actions--stack">
-          <Link href={st.kind === "full_day" ? "/book?visit=full-day" : "/book/handyman"} className="ui-btn ui-btn--primary">
+          <Link href="/book/handyman" className="ui-btn ui-btn--primary">
             Back to booking
           </Link>
         </div>

@@ -43,6 +43,11 @@ export type JobRow = {
   /** Schedule rows only: the engine's own overlap rule (another reservation of the same Fixter overlaps). */
   conflict?: boolean;
   conflictReason?: string;
+  /** The customer's description, shortened by the server (list rows; the detail has it in full). */
+  description?: string;
+  /** Up to three photo URLs for the row's thumbnails, and how many there are in all. */
+  photos?: string[];
+  photoCount?: number;
 };
 
 export type JobAction = "addInternalNote" | "addPhotos" | "complete" | "confirm" | "reviewFreeVisit" | "cancel" | "reschedule" | "reassign" | "edit" | "reinstate" | "chargeExtra" | "convertToPaid";

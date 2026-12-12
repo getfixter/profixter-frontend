@@ -23,7 +23,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   if (one("canceled") === "1" && /^[a-f0-9]{24}$/i.test(bookingId)) {
     redirect(`/book/handyman?canceled=1&booking_id=${bookingId}`);
   }
-  if (one("canceled") === "membership") redirect("/?canceled=membership#plans");
+  if (one("canceled") === "membership") redirect("/membership/plans?canceled=membership");
   const kept = new URLSearchParams();
   for (const k of KEEP) if (one(k)) kept.set(k, one(k).slice(0, 300));
   permanentRedirect(kept.toString() ? `/?${kept}` : "/");

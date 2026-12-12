@@ -28,6 +28,15 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  // ?next= from the sign-in screen (a booking in progress): signing in after the reset goes back there.
+  const [signinHref, setSigninHref] = useState('/signin');
+  const redirectTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (redirectTimer.current) window.clearTimeout(redirectTimer.current);
+  }, []);
+  useEffect(() => {
+    setSigninHref(`/signin${window.location.search}`);
+  }, []);
   
 
   useEffect(() => {
@@ -136,9 +145,13 @@ export default function ForgotPasswordPage() {
     try {
       await setNewPassword(resetToken, password);
       setStep('success');
-      // Redirect to signin after 2 seconds
-      setTimeout(() => {
-        window.location.href = '/signin';
+      /*
+       * On to sign-in after 2 seconds, keeping ?next= (a booking in progress).
+       * The timer is cleared if they leave first: it used to fire after they
+       * had already signed in from the button and throw them out of the booking.
+       */
+      redirectTimer.current = window.setTimeout(() => {
+        window.location.href = `/signin${window.location.search}`;
       }, 2000);
     } catch (err: unknown) {
       console.error('Set new password failed:', err);
@@ -280,8 +293,8 @@ export default function ForgotPasswordPage() {
         <>
           <AuthHeading>Password updated</AuthHeading>
           <p className="auth-sub">You can sign in with it now.</p>
-          <Link href="/signin" className="auth-submit mt-6">
-            Log In
+          <Link href={signinHref} className="auth-submit mt-6" data-action="signin-after-reset">
+            Sign in
           </Link>
         </>
       )}

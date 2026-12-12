@@ -2143,6 +2143,22 @@ select:-webkit-autofill:active {
   background: var(--ui-line);
 }
 
+/* "Already have an account? Sign in" / "Forgot password?" (mobile redesign, 2026-12). */
+.auth-switch {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--ui-text-2, #4b5563);
+}
+.auth-switch__link {
+  font-weight: 700;
+  color: var(--ui-accent-ink, #2456c4);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 40px;
+  padding: 0 2px;
+}
+
 .auth-fineprint {
   margin-top: 16px;
   text-align: center;

@@ -7,7 +7,8 @@ import { MEMBERSHIP_FAQ } from "@/lib/membership-faq";
 import { absoluteUrl, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
 
 /**
- * The homepage: the membership front door (2026-12).
+ * The homepage: book a handyman (mobile redesign, 2026-12; before that the
+ * membership front door).
  *
  * It replaced two landing experiences - the welcome screen that covered "/"
  * for new visitors (lib/welcome-entry, now retired; /start redirects here) and
@@ -22,9 +23,9 @@ import { absoluteUrl, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
  * Everything on the page is rendered on the server (ISR, hourly), so the H1,
  * the plan prices, the FAQ and the reviews are in the HTML.
  */
-const TITLE = "Handyman Membership on Long Island | Profixter";
+const TITLE = "Book a Handyman Online on Long Island | Profixter";
 const DESCRIPTION =
-  "A local handyman membership for Nassau and Suffolk homes. Plans from $149/month: 90-minute visits for small repairs, booked online, as often as you need. Month to month.";
+  "Book a local handyman online 24/7 in Nassau and Suffolk. Pick a time, describe the job, then choose a One-Time Visit, a membership from $149/month, or a Full Day.";
 
 export const revalidate = 3600;
 

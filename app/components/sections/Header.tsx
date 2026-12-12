@@ -62,15 +62,15 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
    */
   const isMember = hasActiveMembership(user);
   const homeHref = useMemo(() => getCustomerHomePath(user), [user]);
-  /* The header's one button (2026-12): the plans on the homepage. The Free Visit left the header; /book/free still works. */
-  const choosePlanHref = "/#plans";
+  /* The header's one button (mobile redesign, 2026-12): booking. Plans are the nav's one other link. */
+  const bookHref = BOOKING_LINKS.handyman.href;
 
   const navLinks: readonly NavLink[] = useMemo(() => {
+    /* Mobile redesign (2026-12): three destinations at most - book, compare plans, your account. */
     if (isMember) {
       return [
-        { label: "Home", href: "/" },
-        { label: "Book", href: "/book?visit=membership" },
-        { label: "Projects", href: "/projects" },
+        { label: "Book", href: bookHref },
+        { label: "Plans", href: "/membership/plans" },
         { label: "Account", href: "/account" },
       ];
     }
@@ -81,44 +81,33 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
      */
     if (isAuthenticated) {
       return [
-        { label: "Home", href: "/" },
-        { label: "Book", href: "/book" },
-        { label: "Projects", href: "/projects" },
-        { label: "See plans", href: "/membership/plans" },
-      ];
-    }
-    return MAIN_NAV_LINKS;
-  }, [isMember, isAuthenticated]);
-
-  /* The menu sheet: the ways to book first, with the one fact that decides each. */
-  const sheetPrimary: NavLink[] = useMemo(() => {
-    if (isMember) {
-      return [
-        { label: "Book a visit", href: "/book?visit=membership" },
-        { label: "Full Day", href: BOOKING_LINKS.fullDay.href },
-        { label: "Projects", href: "/projects" },
+        { label: "Book", href: bookHref },
+        { label: "Plans", href: "/membership/plans" },
         { label: "Account", href: "/account" },
       ];
     }
+    return MAIN_NAV_LINKS;
+  }, [isMember, isAuthenticated, bookHref]);
+
+  /* The menu sheet: the ways to book first, with the one fact that decides each. */
+  const sheetPrimary: NavLink[] = useMemo(() => {
     if (isAuthenticated) {
       return [
-        { label: "Book", href: "/book" },
-        { label: "Memberships", href: BOOKING_LINKS.memberships.href, meta: "From $149/mo" },
-        { label: "Full Day", href: BOOKING_LINKS.fullDay.href },
-        { label: "Projects", href: "/projects" },
+        { label: "Book a handyman", href: bookHref },
+        { label: "My visits & account", href: "/account" },
+        { label: "Compare plans", href: "/membership/plans" },
       ];
     }
     return [
-      { label: "Memberships", href: BOOKING_LINKS.memberships.href, meta: "From $149/mo" },
-      { label: "One-Time Visit", href: BOOKING_LINKS.oneTime.href, meta: "$99" },
-      { label: "Full Day", href: BOOKING_LINKS.fullDay.href },
-      { label: "Gift a membership", href: "/gift" },
+      { label: "Book a handyman", href: bookHref },
+      { label: "Compare plans", href: "/membership/plans" },
     ];
-  }, [isMember, isAuthenticated]);
+  }, [isAuthenticated, bookHref]);
 
   const sheetSecondary: NavLink[] = [
     { label: "Home", href: homeHref },
-    ...(isAuthenticated ? [{ label: "Gift a membership", href: "/gift" }] : [{ label: "Projects", href: "/projects" }]),
+    { label: "Gift a membership", href: "/gift" },
+    { label: "Projects", href: "/projects" },
     INFO_PAGE,
   ];
 
@@ -277,8 +266,8 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
                 {entry ? "Log in" : "Sign in"}
               </Link>
               {entry ? null : (
-                <Link href={choosePlanHref} className="ui-btn ui-btn--primary ui-btn--sm hd__desk" data-action="header-choose-plan">
-                  Choose plan
+                <Link href={bookHref} className="ui-btn ui-btn--primary ui-btn--sm hd__desk" data-action="header-book">
+                  Book now
                 </Link>
               )}
             </>
@@ -374,8 +363,8 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
                   </>
                 ) : (
                   <>
-                    <Link href={choosePlanHref} onClick={closeMenu} className="ui-btn ui-btn--primary ui-btn--block">
-                      Choose plan
+                    <Link href={bookHref} onClick={closeMenu} className="ui-btn ui-btn--primary ui-btn--block">
+                      Book a handyman
                     </Link>
                     <Link href="/signin" onClick={closeMenu} className="ui-btn ui-btn--secondary ui-btn--block">
                       Sign in

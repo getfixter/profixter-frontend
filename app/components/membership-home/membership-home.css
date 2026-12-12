@@ -559,3 +559,30 @@
 html[data-auth-pending="1"] .mh-gate {
   visibility: hidden;
 }
+
+/* ---- Booking homepage (mobile redesign, 2026-12) ------------------- */
+.mh-hero--book { padding-top: clamp(16px, 3vw, 48px); padding-bottom: clamp(20px, 3vw, 56px); }
+.mh-hero--book h1 { margin: 0; font-size: clamp(28px, 2.6vw + 16px, 52px); line-height: 1.06; letter-spacing: -0.035em; color: var(--mh-ink); }
+.mh-hero--book .mh-hero__lede { margin: 10px 0 12px; max-width: 520px; }
+.mh-bookgrid { display: grid; gap: 14px; }
+.mh-bookcard {
+  border: 1px solid var(--mh-line);
+  border-radius: var(--mh-r);
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(11, 22, 40, 0.07);
+  padding: 14px;
+  scroll-margin-top: 80px;
+}
+.mh-bookcard__ghost { min-height: 300px; }
+@media (min-width: 900px) {
+  .mh-bookgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 560px); align-items: start; gap: 48px; }
+  .mh-bookcopy { padding-top: 24px; }
+  .mh-bookcard { padding: 22px; }
+}
+.mh-section--tight { padding: clamp(32px, 3vw + 16px, 64px) 0; }
+.mh-ways { margin-top: 16px; display: grid; gap: 10px; }
+.mh-ways > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--mh-line); border-radius: 12px; }
+.mh-ways > div > span { display: grid; gap: 2px; }
+.mh-ways > div > span > span { color: var(--mh-muted); font-size: 15px; }
+.mh-ways > div > b { white-space: nowrap; }
+@media (min-width: 900px) { .mh-ways { grid-template-columns: repeat(3, 1fr); } .mh-ways > div { align-items: flex-start; flex-direction: column; } }

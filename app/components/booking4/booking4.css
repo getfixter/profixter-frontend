@@ -404,3 +404,79 @@
 .bk-done-facts dt { color: var(--ui-text-3); flex: none; }
 .bk-done-facts dd { margin: 0; text-align: right; font-weight: 600; color: var(--ui-ink); }
 .bk-done [data-done-next] { max-width: 420px; margin: var(--ui-s3) auto 0; }
+
+/* ==================================================================== */
+/* Mobile redesign (2026-12): one flow, the next action always in reach. */
+/* ==================================================================== */
+
+/* Days fit the width: a grid that grows downward ("More days"), never a sideways strip. */
+.bk-days--grid,
+.bk-days--wrap {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  overflow: visible;
+  scroll-snap-type: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+.bk-days--grid .bk-day,
+.bk-days--wrap .bk-day { width: auto; min-width: 0; }
+@media (min-width: 560px) {
+  .bk-days--grid, .bk-days--wrap { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+.bk--embedded .bk-days--grid .bk-day { width: auto; }
+.bk-more-days { display: block; margin: 0 0 8px; }
+
+.bk-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bk-label-row .bk-label { margin-bottom: 6px; }
+/* "Done" puts the phone keyboard away (a textarea's own Return adds a line). */
+.bk-done-key {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: var(--ui-bg);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ui-accent);
+}
+.bk-center { display: block; margin-left: auto; margin-right: auto; text-align: center; }
+.bk-textarea { min-height: 84px; }
+.bk-chips { margin-top: 8px; }
+
+/* Service choice: three equal cards. */
+.bk-services { display: grid; gap: 10px; }
+.bk-services .bk-option + .bk-option { margin-top: 0; }
+
+/* Review: one short list, each line with its own Change. */
+.bk-review { display: grid; gap: 10px; margin: 0; }
+.bk-review > div { display: grid; grid-template-columns: 74px 1fr; gap: 8px; align-items: baseline; }
+.bk-review dt { font-size: 13px; font-weight: 700; color: var(--ui-text-3); text-transform: uppercase; letter-spacing: 0.06em; }
+.bk-review dd { margin: 0; overflow-wrap: anywhere; }
+
+/*
+ * The primary action at the bottom of the screen on a phone, where a thumb
+ * is. Sticky (not fixed): it takes its own place at the end of the form, so
+ * it never covers a field once scrolled to, and scroll-padding keeps a
+ * focused field clear of it when the browser brings that field into view.
+ */
+@media (max-width: 639px) {
+  .bk-actions--bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+    margin-left: calc(-1 * var(--ui-s4));
+    margin-right: calc(-1 * var(--ui-s4));
+    padding: 10px var(--ui-s4) calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(255, 255, 255, 0.97);
+    border-top: 1px solid var(--ui-line);
+    border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg);
+  }
+  .bk--embedded .bk-actions--bar { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; border-radius: 0; }
+  :root:has(.bk-actions--bar) { scroll-padding-bottom: 96px; }
+  /* The chat and Call buttons sit above the bar instead of on it. */
+  :root[data-surface="site"]:has(.bk-actions--bar) {
+    --pf-support-chat-bottom-mobile: calc(76px + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+}

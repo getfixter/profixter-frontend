@@ -77,8 +77,8 @@ export const COMPANY_LINKS = [
  * routes of their own.
  */
 export const BOOKING_LINKS = {
-  /* The plans live on the homepage (2026-12); /membership/plans still works for its links. */
-  memberships: { label: "Memberships", href: "/#plans" },
+  /* The one definitive plan comparison (mobile redesign, 2026-12); the homepage is for booking. */
+  memberships: { label: "Plans", href: "/membership/plans" },
   freeVisit: { label: "Free Visit", href: "/book/free" },
   /*
    * Customer Experience 4.0: getting work done starts at Book a Handyman,
@@ -107,10 +107,8 @@ export const INFO_PAGE = { label: "About & Information", href: "/info" } as cons
  * (/info), which the menu and the footer both link to.
  */
 export const MAIN_NAV_LINKS = [
+  { label: "Book", href: BOOKING_LINKS.handyman.href },
   BOOKING_LINKS.memberships,
-  { label: "One-Time", href: BOOKING_LINKS.oneTime.href },
-  { label: "Full Day", href: BOOKING_LINKS.fullDay.href },
-  { label: "Gift", href: "/gift" },
 ] as const;
 
 /*

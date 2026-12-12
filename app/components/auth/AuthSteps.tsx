@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AuthInput, AuthPassword, AuthSubmit } from "./AuthScreen";
 import GoogleAuth, { googleConfigured } from "./GoogleAuth";
@@ -57,6 +58,9 @@ export function MethodChooser({
   onProviderError: (message: string) => void;
 }) {
   const hasProviders = googleConfigured() || appleConfigured();
+  const router = useRouter();
+  /* Switch between sign-up, sign-in and reset keeping ?next= (a booking in progress comes back to where it was). */
+  const go = (path: string) => router.push(`${path}${typeof window === "undefined" ? "" : window.location.search}`);
   return (
     <div className="auth-methods">
       <button type="button" className="auth-method auth-method--primary" onClick={onPhone} disabled={busy}>
@@ -79,10 +83,31 @@ export function MethodChooser({
       </button>
 
       {mode === "signin" ? (
-        <button type="button" className="auth-text-button mx-auto mt-1" onClick={onPassword} disabled={busy}>
+        <button type="button" className="auth-method" onClick={onPassword} disabled={busy} data-action="password-signin">
           Sign in with password
         </button>
       ) : null}
+
+      {/* Mobile redesign (2026-12): the other door, and the password reset, in plain sight. */}
+      {mode === "signup" ? (
+        <p className="auth-switch" data-auth-switch>
+          Already have an account?{" "}
+          <button type="button" className="auth-switch__link" onClick={() => go("/signin")} data-action="to-signin">
+            Sign in
+          </button>
+        </p>
+      ) : (
+        <p className="auth-switch" data-auth-switch>
+          <button type="button" className="auth-switch__link" onClick={() => go("/forgot-password")} data-action="forgot-password">
+            Forgot password?
+          </button>
+          <span aria-hidden="true"> · </span>
+          New here?{" "}
+          <button type="button" className="auth-switch__link" onClick={() => go("/signup")} data-action="to-signup">
+            Create account
+          </button>
+        </p>
+      )}
 
       <p className="auth-fineprint">
         By continuing, you agree to the{" "}
@@ -94,16 +119,6 @@ export function MethodChooser({
           Privacy Policy
         </Link>
         .
-        {mode === "signup" ? (
-          <>
-            {" "}
-            Have a password?{" "}
-            <button type="button" className="font-semibold text-[color:var(--ui-accent-ink)] underline underline-offset-[3px]" onClick={onPassword}>
-              Sign in with it
-            </button>
-            .
-          </>
-        ) : null}
       </p>
     </div>
   );
@@ -278,7 +293,18 @@ export function PasswordStep({
         {loading ? "Logging in" : "Log In"}
       </AuthSubmit>
       <p className="auth-alt !mt-3">
-        <Link href="/forgot-password" className="auth-inline-link">
+        {/* Keeps ?next= so a reset during booking returns to the booking (mobile redesign, 2026-12). */}
+        <Link
+          href="/forgot-password"
+          onClick={(e) => {
+            const search = window.location.search;
+            if (!search) return;
+            e.preventDefault();
+            window.location.assign(`/forgot-password${search}`);
+          }}
+          className="auth-inline-link"
+          data-action="forgot-password-inline"
+        >
           Forgot password?
         </Link>
       </p>

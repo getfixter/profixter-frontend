@@ -48,7 +48,7 @@
  */
 
 import { formatPhoneInput } from "@/lib/auth2";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -56,11 +56,14 @@ import GiftCallout from "@/app/components/gift/GiftCallout";
 import AccountReferrals from "@/app/components/referral/AccountReferrals";
 import { buttonClass } from "@/app/components/ui/Button";
 import ManagePlanModal from "./ManagePlanModal";
+import BookingsSection from "./BookingsSection";
+import ChangePlanSheet from "./ChangePlanSheet";
+import InstallAppCard from "@/app/components/pwa/InstallAppCard";
 import { AddHomeCard, NamePromptCard } from "./ProfilePrompts";
 import { getPrimaryFixter } from "@/lib/fixter";
 import { PUBLIC_CONTACT_EMAIL, PUBLIC_CONTACT_MAILTO } from "@/lib/contact";
 import { BUSINESS_PHONE_DISPLAY, BUSINESS_PHONE_E164 } from "@/lib/seo";
-import { ONE_TIME_FALLBACK, STANDARD_VISIT_MINUTES } from "@/lib/business";
+import { ONE_TIME_FALLBACK } from "@/lib/business";
 import { BOOKING_LINKS } from "@/lib/site-architecture";
 import { PLAN_DETAILS, type PlanType } from "@/lib/stripe-links";
 import { getNextBooking, type NextBookingResponse } from "@/lib/booking-service";
@@ -141,64 +144,7 @@ function Skeleton() {
 }
 
 /** One way in: name and one line on the left, the deciding fact on the right. */
-function Way({
-  href,
-  name,
-  price,
-  desc,
-  lead = false,
-}: {
-  href: string;
-  name: string;
-  price: string;
-  desc: string;
-  lead?: boolean;
-}) {
-  return (
-    <li>
-      <Link href={href} className={`acct-way ${lead ? "acct-way--lead" : ""}`} data-acct-way={name}>
-        <span className="acct-way__name">{name}</span>
-        <span className="acct-way__desc">{desc}</span>
-        <span className="acct-way__price">{price}</span>
-        <span className="acct-way__go">
-          <Chevron />
-        </span>
-      </Link>
-    </li>
-  );
-}
 
-function Tile({
-  href,
-  onClick,
-  title,
-  hint,
-}: {
-  href?: string;
-  onClick?: () => void;
-  title: string;
-  hint: string;
-}) {
-  const inner: ReactNode = (
-    <>
-      <b>{title}</b>
-      <span>{hint}</span>
-    </>
-  );
-  return (
-    <li>
-      {href ? (
-        <Link href={href} className="acct-tile">
-          {inner}
-        </Link>
-      ) : (
-        <button type="button" onClick={onClick} className="acct-tile">
-          {inner}
-        </button>
-      )}
-    </li>
-  );
-}
 
 /* -------------------------------------------------------------------------- */
 
@@ -223,6 +169,8 @@ export default function AccountOverview({
   const [loading, setLoading] = useState(true);
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalError, setPortalError] = useState("");
+  const [changePlanOpen, setChangePlanOpen] = useState(false);
+  const [planNotice, setPlanNotice] = useState("");
 
   /*
    * Which property this page is about.
@@ -304,7 +252,6 @@ export default function AccountOverview({
       ["canceled", "cancelled", "expired"].includes(String(s.status || "").toLowerCase())
     );
 
-  const upcoming = next?.future || null;
   /*
    * The free first visit, ONLY when the server says this property is
    * genuinely eligible - or, for an account with no home yet, when nothing
@@ -453,9 +400,24 @@ export default function AccountOverview({
               ) : null}
 
               <div className="acct-card__actions">
-                <Link href="/book?visit=membership" className={buttonClass({ variant: "primary" })}>
+                <Link href="/book/handyman" className={buttonClass({ variant: "primary" })} data-action="acct-book">
                   Book a visit
                 </Link>
+
+                {/* Mobile redesign (2026-12): price and start date shown before anything changes. */}
+                {isLive(subscription) && subscription?.stripeManaged && !subscription?.cancelAtPeriodEnd ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlanNotice("");
+                      setChangePlanOpen(true);
+                    }}
+                    className={buttonClass({ variant: "secondary" })}
+                    data-action="change-plan"
+                  >
+                    Upgrade or downgrade
+                  </button>
+                ) : null}
 
                 {/*
                   Manage Plan goes to OUR summary first and then the Stripe
@@ -465,15 +427,21 @@ export default function AccountOverview({
                   button that opens an error is worse than no button.
                 */}
                 {isLive(subscription) ? (
-                  <button type="button" onClick={openManagePlan} className={buttonClass({ variant: "secondary" })}>
-                    Manage Plan
+                  <button type="button" onClick={openManagePlan} className={buttonClass({ variant: "ghost" })}>
+                    Billing &amp; invoices
                   </button>
                 ) : null}
 
                 <button type="button" onClick={() => onSwitchTab("plan")} className={buttonClass({ variant: "ghost" })}>
-                  Membership details
+                  Plan details &amp; Loyalty
                 </button>
               </div>
+
+              {planNotice ? (
+                <p role="status" className="acct-note" data-plan-notice>
+                  {planNotice}
+                </p>
+              ) : null}
 
               {viaGift ? (
                 <p className="ui-small mt-3">
@@ -492,52 +460,9 @@ export default function AccountOverview({
               ) : null}
             </section>
 
-            {/* ───────────────────────── Next visit ───────────────────────── */}
-            <section className="acct-card" aria-labelledby="acct-next">
-              <div className="acct-next">
-                <div className="min-w-0">
-                  <h2 id="acct-next" className="acct-label !mb-0">
-                    {upcoming ? "Next visit" : "Nothing booked"}
-                  </h2>
-                  {upcoming ? (
-                    <>
-                      <p className="acct-next__when">
-                        {new Date(upcoming.date).toLocaleDateString("en-US", {
-                          weekday: "long",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                        {" · "}
-                        {new Date(upcoming.date).toLocaleTimeString("en-US", {
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                      {address ? <p className="ui-small mt-0.5 break-words">{addressLine(address)}</p> : null}
-                    </>
-                  ) : (
-                    <p className="acct-card__text">Book a Fixter whenever something needs doing.</p>
-                  )}
-                </div>
-                {upcoming ? (
-                  <Link href="/book#your-visits" className={buttonClass({ variant: "secondary", size: "sm" })}>
-                    View or change
-                  </Link>
-                ) : null}
-              </div>
-            </section>
-
-            {/* ──────────────────────── Member actions ─────────────────────── */}
-            <section aria-labelledby="acct-actions">
-              <h2 id="acct-actions" className="sr-only">
-                Member actions
-              </h2>
-              <ul className="acct-tiles">
-                <Tile href="/book?visit=membership" title="Book a visit" hint={`Up to ${STANDARD_VISIT_MINUTES} minutes`} />
-                <Tile href={BOOKING_LINKS.fullDay.href} title="Full Day" hint="One Fixter, your whole list" />
-                <Tile onClick={() => onSwitchTab("plan")} title="Plan & Loyalty" hint="Your plan and rewards" />
-                <Tile href="/book#your-visits" title="Your visits" hint="Upcoming and past" />
-              </ul>
+            {/* ───────────── Visits: edit, reschedule, cancel (mobile redesign) ───────────── */}
+            <section className="acct-card" aria-labelledby="acct-visits" data-acct-visits>
+              <BookingsSection variant="account" />
             </section>
           </>
         ) : (
@@ -600,68 +525,27 @@ export default function AccountOverview({
               </p>
             ) : null}
 
-            <section className="acct-card acct-card--flush" aria-labelledby="acct-plan" data-acct-state="customer">
-              <div className="px-[18px] pt-[18px] sm:px-6 sm:pt-[22px]">
-                <h2 id="acct-plan" className="acct-card__title">
-                  {freeVisit ? "Or choose how to book" : "Ways to book"}
-                </h2>
+            <section className="acct-card" aria-labelledby="acct-plan" data-acct-state="customer">
+              <h2 id="acct-plan" className="acct-card__title">
+                {freeVisit ? "Or book a handyman" : "Book a handyman"}
+              </h2>
+              <p className="acct-card__text">
+                Pick a time, tell us the job, then choose One-Time Visit (${ONE_TIME_FALLBACK.priceDollars}), a membership (from $
+                {FROM_PRICE}/mo) or a Full Day.
+              </p>
+              <div className="acct-card__actions">
+                <Link href="/book/handyman" className={buttonClass({ variant: "primary" })} data-action="acct-book">
+                  Book a handyman
+                </Link>
+                <Link href={BOOKING_LINKS.memberships.href} className={buttonClass({ variant: "ghost" })} data-action="compare-plans">
+                  Compare membership plans
+                </Link>
               </div>
-              <ul className="acct-ways mt-2">
-                <Way
-                  lead
-                  href={BOOKING_LINKS.memberships.href}
-                  name="Membership"
-                  price={`From $${FROM_PRICE}/mo`}
-                  desc="Book as often as you need."
-                />
-                <Way
-                  href={BOOKING_LINKS.oneTime.href}
-                  name="One-Time Visit"
-                  price={`$${ONE_TIME_FALLBACK.priceDollars}`}
-                  desc={`One small job, up to ${ONE_TIME_FALLBACK.minutes} minutes.`}
-                />
-                <Way href={BOOKING_LINKS.fullDay.href} name="Full Day" price="All day" desc="One Fixter, your whole list." />
-              </ul>
             </section>
 
-            {upcoming ? (
-              <section className="acct-card" aria-labelledby="acct-next">
-                <div className="acct-next">
-                  <div className="min-w-0">
-                    <h2 id="acct-next" className="acct-label !mb-0">
-                      Next visit
-                    </h2>
-                    <p className="acct-next__when">
-                      {new Date(upcoming.date).toLocaleDateString("en-US", {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                      {" · "}
-                      {new Date(upcoming.date).toLocaleTimeString("en-US", {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                    {address ? <p className="ui-small mt-0.5 break-words">{addressLine(address)}</p> : null}
-                    {/^pending confirmation$/i.test(String(upcoming.status || "")) ? (
-                      <p className="ui-small mt-1 font-semibold text-amber-700" data-acct="awaiting">Awaiting confirmation from Profixter</p>
-                    ) : null}
-                    {upcoming.freeVisit ? (
-                      <p className="ui-small mt-1">
-                        <Link href={`/book?upgradeVisit=${encodeURIComponent(upcoming._id)}#your-visits`} className="ui-link" data-acct="upgrade-visit">
-                          Upgrade to a handyman visit
-                        </Link>{" "}
-                        and keep this time.
-                      </p>
-                    ) : null}
-                  </div>
-                  <Link href="/book#your-visits" className={buttonClass({ variant: "secondary", size: "sm" })}>
-                    View or change
-                  </Link>
-                </div>
-              </section>
-            ) : null}
+            <section className="acct-card" aria-labelledby="acct-visits" data-acct-visits>
+              <BookingsSection variant="account" />
+            </section>
 
             <AddHomeCard hasHome={addresses.length > 0} />
           </>
@@ -676,6 +560,8 @@ export default function AccountOverview({
           Referrals (2026-11-20): any signed-in customer, member or not. The
           card opens the referral popup and lists what the link has earned.
         */}
+        <InstallAppCard context="account" />
+
         <AccountReferrals
           defaultName={String(formData.name || "")}
           defaultAddress={address ? { line1: address.line1, unit: (address as { unit?: string }).unit, city: address.city, state: address.state, zip: address.zip } : null}
@@ -760,6 +646,18 @@ export default function AccountOverview({
           member presses Continue, so closing this costs nothing and creates
           nothing.
         */}
+        {changePlanOpen && subscription ? (
+          <ChangePlanSheet
+            subscription={subscription}
+            onClose={() => setChangePlanOpen(false)}
+            onChanged={(next, message) => {
+              setSubscriptions((current) => current.map((s) => (s._id === next._id ? next : s)));
+              setPlanNotice(message);
+              setChangePlanOpen(false);
+            }}
+          />
+        ) : null}
+
         <ManagePlanModal
           open={managePlanOpen}
           subscription={subscription}

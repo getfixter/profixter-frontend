@@ -227,7 +227,7 @@ export default function UpgradeVisitSheet({
                 })}
               </div>
               {membership.firstVisitException ? (
-                <p className="text-[12.5px] text-[#6A6D71]">Member visits are usually booked 7 days ahead. As your first member visit, this one keeps its time.</p>
+                <p className="text-[12.5px] text-[#6A6D71]">As your first member visit, this one keeps its time.</p>
               ) : null}
             </div>
           ) : null}

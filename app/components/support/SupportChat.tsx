@@ -129,6 +129,8 @@ function SupportChatInner({ bottomOffset }: SupportChatProps) {
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [keyboardInset, setKeyboardInset] = useState(0);
+  /* A field on the page has the phone keyboard up: the launcher steps aside (mobile redesign, 2026-12). */
+  const [pageTyping, setPageTyping] = useState(false);
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
 
   const titleId = useId();
@@ -183,6 +185,26 @@ function SupportChatInner({ bottomOffset }: SupportChatProps) {
       setViewportHeight(null);
     };
   }, [open, isMobile]);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    const typing = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.closest("[data-support-chat]")) return false;
+      if (el instanceof HTMLTextAreaElement || el.isContentEditable) return true;
+      if (el instanceof HTMLInputElement) return !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image", "color"].includes(el.type);
+      return false;
+    };
+    const onIn = (e: FocusEvent) => setPageTyping(typing(e.target));
+    const onOut = () => window.setTimeout(() => setPageTyping(typing(document.activeElement)), 0);
+    document.addEventListener("focusin", onIn);
+    document.addEventListener("focusout", onOut);
+    return () => {
+      document.removeEventListener("focusin", onIn);
+      document.removeEventListener("focusout", onOut);
+      setPageTyping(false);
+    };
+  }, [isMobile]);
 
   /* The sheet is modal on a phone: the page behind it does not scroll. */
   useEffect(() => {
@@ -392,7 +414,7 @@ function SupportChatInner({ bottomOffset }: SupportChatProps) {
 
   return (
     <div className={styles.root} style={rootStyle} data-support-chat="">
-      {!open && (
+      {!open && !pageTyping && (
         <button
           ref={launcherRef}
           type="button"

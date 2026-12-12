@@ -100,6 +100,8 @@ export default function SlotPicker({
   const byDay = month && month.visit === visitKey ? month.map : undefined;
   const fresh = freshRaw && freshRaw.visit === visitKey ? freshRaw : null;
   const [notice, setNotice] = useState("");
+  /* Days as a grid that fits the phone (no sideways swiping): the next few, then "More days" grows it downward. */
+  const [showAll, setShowAll] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
 
   /* A day's schedule: the fresh fetch for the chosen day, else the month view; the customer's own hold counts as open. */
@@ -176,16 +178,10 @@ export default function SlotPicker({
     onChange({ date, time: next });
   }, [byDay, openDays, date, time, daySlots, fresh, slotsFor, onChange]);
 
-  // The chosen day in view, in the strip only (never scrolls the page).
-  useEffect(() => {
-    const strip = stripRef.current;
-    const chip = strip?.querySelector<HTMLElement>(`[data-day="${date}"]`);
-    if (!strip || !chip) return;
-    const left = chip.offsetLeft - strip.offsetLeft;
-    if (left < strip.scrollLeft || left + chip.offsetWidth > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = Math.max(0, left - 8);
-    }
-  }, [date, openDays.length]);
+  const FIRST_DAYS = 8;
+  const chosenIndex = date ? openDays.indexOf(date) : -1;
+  // A chosen day further out (a saved draft, a member's 7-day start) is always shown.
+  const visibleDays = showAll || chosenIndex >= FIRST_DAYS ? openDays : openDays.slice(0, FIRST_DAYS);
 
   const pickDay = (ymd: string) => {
     setNotice("");
@@ -203,10 +199,10 @@ export default function SlotPicker({
 
   return (
     <div data-slot-picker>
-      <div ref={stripRef} className="bk-days" role="group" aria-label="Choose a day" aria-busy={byDay === undefined}>
+      <div ref={stripRef} className="bk-days bk-days--grid" role="group" aria-label="Choose a day" aria-busy={byDay === undefined}>
         {byDay === undefined
           ? Array.from({ length: 6 }, (_, i) => <span key={i} className="bk-day bk-day--ghost" aria-hidden="true" />)
-          : openDays.map((ymd) => {
+          : visibleDays.map((ymd) => {
               const l = label(ymd);
               return (
                 <button key={ymd} type="button" className="bk-day" aria-pressed={date === ymd} data-day={ymd} onClick={() => pickDay(ymd)}>
@@ -217,6 +213,11 @@ export default function SlotPicker({
               );
             })}
       </div>
+      {byDay !== undefined && visibleDays.length < openDays.length ? (
+        <button type="button" className="bk-link bk-more-days" onClick={() => setShowAll(true)} data-action="more-days">
+          More days
+        </button>
+      ) : null}
       {byDay !== undefined && openDays.length === 0 && (
         emptyNote ?? <p className="bk-note">No openings in the next few weeks. Please call us at 631-599-1363.</p>
       )}

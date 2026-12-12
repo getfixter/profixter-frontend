@@ -26,12 +26,16 @@ export default function Sheet({
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  // A double tap on whatever opened the sheet lands its second press on the
+  // backdrop; ignore backdrop presses for a moment after opening.
+  const openedAt = useRef(0);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
+    openedAt.current = Date.now();
     const opener = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -75,7 +79,7 @@ export default function Sheet({
     <div
       className="pf-sheet-backdrop"
       onMouseDown={(e) => {
-        if (dismissible && e.target === e.currentTarget) onClose();
+        if (dismissible && e.target === e.currentTarget && Date.now() - openedAt.current > 500) onClose();
       }}
     >
       <div ref={panel} className="pf-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>

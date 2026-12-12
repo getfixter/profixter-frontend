@@ -132,11 +132,25 @@ export function JobDetailSheet({ id, backHref = "/admin/jobs" }: { id: string; b
   const onDone = useCallback(
     (r: StepResult) => {
       applyJob(r.booking);
+      toast.show(r.title);
+      /*
+       * Mobile redesign (2026-12): a successful approve closes the job and
+       * returns to the list it was opened from - same tab, filters and scroll
+       * (the list stays mounted under the sheet) - with the row already
+       * showing Confirmed. "Mark done" is still on the job when it is opened
+       * again. Every other step keeps the job open with its result, and a
+       * failed approve never reaches here (the step shows its error).
+       */
+      if (step === "confirm") {
+        refreshJobLists();
+        leaveStep();
+        close();
+        return;
+      }
       setResult(r);
       leaveStep();
-      toast.show(r.title);
     },
-    [leaveStep, toast]
+    [leaveStep, toast, step, close]
   );
 
   const open = (s: Step) => {
@@ -209,6 +223,11 @@ export function JobDetailSheet({ id, backHref = "/admin/jobs" }: { id: string; b
               void fetchQuery(jobKeys.detail(job.id), (signal) => fetchJob(job.id, signal), { force: true }).then((fresh) => {
                 applyJob(fresh);
                 leaveStep();
+                // Approved: back to the list, as after Confirm & assign. Declined stays to show the result.
+                if (/confirmed|approved/i.test(message)) {
+                  refreshJobLists();
+                  close();
+                }
               });
             }
           }}

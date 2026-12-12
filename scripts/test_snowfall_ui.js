@@ -194,41 +194,43 @@ async function bookingWalk(browserType, kind) {
   await page.evaluate(() => {
     document.querySelector(".pf-snow").__pfSame = 1;
   });
-  // Choose Plus (a client-side navigation to /join).
-  await page.locator('a[data-action="choose-plan"][data-plan="plus"]').click();
-  await page.waitForURL(/\/join/);
-  await page.locator('[data-join-step="visit"]').waitFor();
-  check(W("the same overlay carried over to /join (no restart)"), await page.evaluate(() => document.querySelector(".pf-snow")?.__pfSame === 1));
-  await page.locator(".bk-time[data-available='1']").first().waitFor({ timeout: 20000 });
+  // Mobile redesign (2026-12): the homepage IS the booking calendar.
+  await page.locator("[data-home-booker] .bk-time[data-available='1']").first().waitFor({ timeout: 20000 });
   // Playwright refuses a click when another element would receive it, so these clicks also prove nothing covers the calendar.
-  const days = page.locator(".bk-day:not([disabled])");
+  const days = page.locator("[data-home-booker] .bk-day:not([disabled])");
   if ((await days.count()) > 1) await days.nth(1).click();
-  await page.locator(".bk-time[data-available='1']").first().waitFor({ timeout: 20000 });
-  const t = page.locator(".bk-time[data-available='1']").first();
+  await page.locator("[data-home-booker] .bk-time[data-available='1']").first().waitFor({ timeout: 20000 });
+  const t = page.locator("[data-home-booker] .bk-time[data-available='1']").first();
   const time = await t.getAttribute("data-time");
   await t.click();
-  check(W("a calendar day and time can be tapped with the snow on"), (await page.locator(".bk-time[aria-pressed='true']").getAttribute("data-time")) === time);
+  check(W("a homepage calendar day and time can be tapped with the snow on"), (await page.locator("[data-home-booker] .bk-time[aria-pressed='true']").getAttribute("data-time")) === time);
+  const note = "Fix a sticking door and hang two shelves";
+  await page.locator("#bk-task").click();
+  await page.keyboard.type(note, { delay: 5 });
+  check(W("typing the job description works with the snow on"), (await page.locator("#bk-task").inputValue()) === note);
+  await page.locator("#bk-task").blur();
   const taps = await tapsLandOnControls(page);
-  check(W(`calendar and Continue: taps land on the controls (${taps.n} checked)`), taps.bad.length === 0, taps.bad.join(" | "));
+  check(W(`calendar, job and Continue: taps land on the controls (${taps.n} checked)`), taps.bad.length === 0, taps.bad.join(" | "));
   const low = await chromeAboveSnow(page);
   check(W("the sticky Continue bar stacks above the snow"), low.length === 0, low.join(" | "));
-  await page.screenshot({ path: path.join(SHOTS, `${kind}-join-calendar.png`) });
-  await page.locator('[data-action="join-visit-continue"]').click();
-  await page.locator('[data-join-step="details"]').waitFor();
-  check(W("snow still on at the details step"), (await page.locator(".pf-snow").count()) === 1);
-  const note = "Fix a sticking door and hang two shelves";
-  await page.locator("textarea").click();
-  await page.keyboard.type(note, { delay: 5 });
+  await page.screenshot({ path: path.join(SHOTS, `${kind}-home-calendar.png`) });
+  // Continue booking (a client-side navigation to /book/handyman).
+  await page.locator('[data-home-booker] [data-action="continue-booking"]').click();
+  await page.waitForURL(/\/book\/handyman/);
+  await page.locator("[data-step-where]").waitFor({ timeout: 20000 });
+  check(W("the same overlay carried over to the booking (no restart)"), await page.evaluate(() => document.querySelector(".pf-snow")?.__pfSame === 1));
+  const manual = page.locator('button:has-text("Enter it manually"), button:has-text("Type it in"), .auth-fallback').first();
+  if (!(await page.locator('input[aria-label="Street address"]').count()) && (await manual.count())) await manual.click();
   await page.locator('input[aria-label="Street address"]').fill("120 Wellwood Ave");
   await page.locator('input[aria-label="City"]').fill("Lindenhurst");
   await page.locator('input[aria-label="ZIP code"]').fill("11757");
-  await page.locator('input[autocomplete="name"]').fill("Snow Tester");
-  check(W("typing into the job description and fields works"), (await page.locator("textarea").inputValue()) === note && (await page.locator('input[aria-label="ZIP code"]').inputValue()) === "11757");
+  check(W("typing the address works"), (await page.locator('input[aria-label="ZIP code"]').inputValue()) === "11757");
   const taps2 = await tapsLandOnControls(page);
-  check(W(`details form: taps land on the fields (${taps2.n} checked)`), taps2.bad.length === 0, taps2.bad.join(" | "));
-  await page.screenshot({ path: path.join(SHOTS, `${kind}-join-details.png`) });
+  check(W(`address step: taps land on the fields (${taps2.n} checked)`), taps2.bad.length === 0, taps2.bad.join(" | "));
+  await page.screenshot({ path: path.join(SHOTS, `${kind}-book-where.png`) });
 
-  // The One-Time Visit booker's calendar too.
+  // The booker's first step too (a fresh start, so it opens on the calendar and job).
+  await page.evaluate(() => localStorage.removeItem("pf_handyman_draft"));
   await page.goto(`${BASE}/book/handyman`, { waitUntil: "networkidle" });
   check(W("snow on the One-Time Visit booker"), (await page.locator(".pf-snow").count()) === 1);
   // Its first step is the job (the calendar follows a Google-verified address, unreachable in the jail).

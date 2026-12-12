@@ -149,6 +149,26 @@ html[data-keyboard="open"] .adm-fab { display: none; }
 }
 .adm-row-name { -webkit-line-clamp: 2; }
 .adm-row-place { -webkit-line-clamp: 3; }
+/* The customer's description and photo thumbnails (mobile redesign, 2026-12). */
+.adm-row-desc {
+  min-width: 0;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.adm-row-thumbs { display: flex; align-items: center; gap: 6px; }
+.adm-row-thumb {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--adm-line, #e5e7eb);
+  background: var(--adm-bg, #f5f6f8);
+}
+.adm-row-more { font-size: 12px; font-weight: 600; color: var(--adm-text-2, #5b6475); }
 .adm-row-meta {
   display: flex;
   flex-wrap: wrap;
@@ -160,6 +180,8 @@ html[data-keyboard="open"] .adm-fab { display: none; }
   .adm-row-body { grid-template-columns: minmax(0, 1fr) auto; }
   .adm-row-name { grid-column: 1; grid-row: 1; }
   .adm-row-place { grid-column: 1; grid-row: 2; }
+  .adm-row-desc { grid-column: 1; grid-row: 3; }
+  .adm-row-thumbs { grid-column: 1; grid-row: 4; }
   .adm-row-meta { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; align-self: center; max-width: 320px; }
 }
 

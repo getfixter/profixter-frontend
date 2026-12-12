@@ -31,7 +31,10 @@ type PlanName = Plan["name"];
  *             cycles and needs no per-cycle wording here.
  *   priority  Has no backend entitlement or counter anywhere - it is delivered
  *             by scheduling. The copy is the whole definition of the benefit,
- *             which is exactly why it keeps "subject to availability".
+ *             which is exactly why it keeps "subject to availability". Shown
+ *             as "Emergency visit" since 2026-12, one a month on Premium and
+ *             Elite (Elite said two before; members who joined then are an
+ *             open owner decision).
  *   supplies  Plus and above include small materials; fixtures, appliances and
  *             project materials are quoted separately.
  */
@@ -89,11 +92,27 @@ export const BENEFIT_ROWS: BenefitRow[] = [
     detail: "Screws, anchors, caulk and sealant.",
   },
   {
-    id: "priority",
-    off: "Priority Visits",
+    /*
+     * Store pickup (2026-12). Premium and Elite include the trip to a
+     * hardware store when a job needs parts; Basic and Plus pay a trip charge
+     * for it. There is no store-pickup logic in the backend: the trip charge
+     * is applied by the owner (Admin "Charge extra") and no amount is
+     * published here, so nothing on the site names a new price.
+     */
+    id: "storePickup",
+    off: "Store pickup: trip charge",
     on: {
-      Premium: "1 Priority Visit / month",
-      Elite: "2 Priority Visits / month",
+      Premium: "Store pickup included",
+      Elite: "Store pickup included",
+    },
+    detail: "A trip to the hardware store when the job needs parts.",
+  },
+  {
+    id: "priority",
+    off: "Emergency visit",
+    on: {
+      Premium: "1 Emergency visit / month",
+      Elite: "1 Emergency visit / month",
     },
     detail: "When it can't wait. Subject to availability.",
   },
@@ -130,3 +149,23 @@ export const ANNUAL_MONTHS_CHARGED = 10;
 export function annualPrice(plan: Plan): number {
   return plan.price * ANNUAL_MONTHS_CHARGED;
 }
+
+/**
+ * The definitive comparison (/membership/plans, mobile redesign 2026-12): one
+ * row per practical difference, one short cell per plan, so all four plans
+ * fit a phone's width side by side with no sideways scrolling. Same facts as
+ * BENEFIT_ROWS above (each cell is checked against the system the same way).
+ */
+export type CompareRow = { id: string; label: string; note?: string; cells: Record<PlanName, string> };
+const ALL = (v: string): Record<PlanName, string> => ({ Basic: v, Plus: v, Premium: v, Elite: v });
+export const NOT_INCLUDED = "—";
+export const COMPARE_ROWS: CompareRow[] = [
+  { id: "visits", label: "Visit length", note: "Labor for small repairs, mounting, fixtures, drywall, doors and caulking.", cells: ALL("90 min") },
+  { id: "pace", label: "Visits booked at a time", note: "Book as often as you need.", cells: { Basic: "1", Plus: "2", Premium: "2", Elite: "2" } },
+  { id: "supplies", label: "Small supplies", note: "Screws, anchors, caulk and sealant.", cells: { Basic: NOT_INCLUDED, Plus: "Included", Premium: "Included", Elite: "Included" } },
+  { id: "storePickup", label: "Store pickup", note: "A trip to the hardware store when the job needs parts.", cells: { Basic: "Trip charge", Plus: "Trip charge", Premium: "Included", Elite: "Included" } },
+  { id: "priority", label: "Emergency visit", note: "A Priority Visit for something that can't wait. Subject to availability.", cells: { Basic: NOT_INCLUDED, Plus: NOT_INCLUDED, Premium: "1 / month", Elite: "1 / month" } },
+  { id: "fullDay", label: "Full Day", note: "One Fixter for up to 8 hours on a bigger list.", cells: { Basic: NOT_INCLUDED, Plus: NOT_INCLUDED, Premium: NOT_INCLUDED, Elite: "1 / month" } },
+  { id: "projects", label: "Larger projects", cells: { Basic: NOT_INCLUDED, Plus: NOT_INCLUDED, Premium: NOT_INCLUDED, Elite: "10% off" } },
+  { id: "team", label: "Same local team", cells: ALL("Yes") },
+];

@@ -275,7 +275,7 @@ export default async function HandymanMembershipPage() {
                     {[
                       "Members book online: choose the home, pick an available date and time, describe the jobs and add photos.",
                       "Visits are scheduled from the dates and times available, and we aim for the soonest open slot.",
-                      "Premium includes one Priority Visit a month and Elite two, for things that can't wait for the next regular slot. Priority Visits are subject to availability.",
+                      "Premium and Elite each include one Priority (emergency) Visit a month, for things that can't wait for the next regular slot. Priority Visits are subject to availability.",
                       "All scheduling is subject to availability. Rescheduling early lets the slot go to another member.",
                     ].map((item) => (
                       <li key={item}>{item}</li>

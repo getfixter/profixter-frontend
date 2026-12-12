@@ -19,17 +19,13 @@ const lowest = Math.min(...plans.map((plan) => plan.price));
 const highest = Math.max(...plans.map((plan) => plan.price));
 
 const TITLE = "Handyman Membership Plans & Prices | Profixter Long Island";
-const DESCRIPTION = `Compare Profixter's four handyman membership plans, from $${lowest} to $${highest} a month or 12 months for the price of 10. 90-minute visits, the same local team, Priority Visits and project time. Nassau and Suffolk.`;
+const DESCRIPTION = `Compare Profixter's four handyman membership plans, from $${lowest} to $${highest} a month or 12 months for the price of 10. 90-minute visits, the same local team, store pickup, emergency visits and a Full Day on Elite. Nassau and Suffolk.`;
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESCRIPTION,
-  /*
-   * 2026-12: the homepage is the membership page now, with the same plans and
-   * prices, so this page (kept for its links: ad cancel URLs, ?plan=, members
-   * adding a home) points search engines there instead of competing with it.
-   */
-  alternates: { canonical: "/" },
+  /* The definitive comparison again (mobile redesign, 2026-12: the homepage is for booking now). */
+  alternates: { canonical: "/membership/plans" },
   openGraph: {
     title: TITLE,
     description: DESCRIPTION,

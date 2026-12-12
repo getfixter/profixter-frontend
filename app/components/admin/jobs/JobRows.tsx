@@ -61,6 +61,8 @@ export function JobRowItem({ row, href, showDate = false, conflict = false }: { 
           row.status,
           row.technician ? row.technician.name : "unassigned",
           conflict ? "conflicts with another job of the same Fixter" : flag?.label || "",
+          row.description || "",
+          row.photoCount ? `${row.photoCount} ${row.photoCount === 1 ? "photo" : "photos"}` : "",
         ]
           .filter(Boolean)
           .join(", ")}
@@ -78,6 +80,21 @@ export function JobRowItem({ row, href, showDate = false, conflict = false }: { 
           <span className="adm-row-place text-[13px] leading-[18px] text-adm-text-2" data-row-place="">
             {place}
           </span>
+          {/* What the job is, at a glance (mobile redesign, 2026-12): the description and up to three photos. */}
+          {row.description ? (
+            <span className="adm-row-desc text-[13px] leading-[18px] text-adm-ink" data-row-desc="">
+              {row.description}
+            </span>
+          ) : null}
+          {row.photos?.length ? (
+            <span className="adm-row-thumbs" data-row-photos={row.photoCount || row.photos.length}>
+              {row.photos.slice(0, 3).map((src, i) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={src + i} src={src} alt="" loading="lazy" decoding="async" className="adm-row-thumb" />
+              ))}
+              {(row.photoCount || 0) > 3 ? <span className="adm-row-more">+{(row.photoCount || 0) - 3}</span> : null}
+            </span>
+          ) : null}
           <span className="adm-row-meta" data-row-meta="">
             {conflict ? <StatusBadge tone="problem" title="Conflicts with another job of the same Fixter">Conflict</StatusBadge> : rowSignal(row)}
             <TypeBadge type={badgeTypeOf(String(row.type))}>{shortTypeLabel(row)}</TypeBadge>

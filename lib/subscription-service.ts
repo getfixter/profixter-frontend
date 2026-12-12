@@ -116,6 +116,8 @@ export type LoyaltyBenefit = {
   effectiveUntil?: string | null;
   active: boolean;
   pendingFreeMonth: boolean;
+  /** When the member dismissed the one-time "you earned this" popup on booking. */
+  acknowledgedAt?: string | null;
 };
 
 export type LoyaltyStatus = {
@@ -211,6 +213,11 @@ export async function getLoyaltyStatus(addressId: string): Promise<LoyaltyStatus
     `/api/subscriptions/loyalty/address/${addressId}`
   );
   return response.data?.loyalty || null;
+}
+
+/** The booking-page popup was seen: never show this benefit's popup again (any device). */
+export async function acknowledgeLoyaltyGrant(grantId: string): Promise<void> {
+  await API.post(`/api/subscriptions/loyalty/grants/${encodeURIComponent(grantId)}/acknowledge`);
 }
 
 export async function changeSubscriptionPlan(params: {

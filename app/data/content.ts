@@ -387,12 +387,12 @@ export const plans: Plan[] = [
     tagline: "Everything about your home, handled.",
     cadence: "Maximum flexibility + project time",
     description:
-      "Ongoing care, two Priority Visits, and a dedicated project day every month.",
+      "Ongoing care, a Priority (emergency) Visit, and a dedicated project day every month.",
     price: 499,
     subtitle: "Everything in Premium",
     features: [
       "Book up to 2 visits at a time, as often as you need",
-      "Two Priority Visits per month",
+      "One Priority (emergency) Visit per month",
       "One full project day per month (up to 8 hours)",
       "Priority Visits help when you need service before the next standard appointment slot, subject to Fixter availability",
       "10% off home improvement projects (roofing, remodeling, kitchen)",

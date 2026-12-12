@@ -88,8 +88,14 @@ type SitemapRoute = {
 };
 
 export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
-  /* The membership homepage (2026-12): plans and prices are here, so /membership/plans (canonical "/") is no longer listed. */
-  { path: "/", changeFrequency: "weekly", priority: 1, updated: "2026-12-01" },
+  /*
+   * Mobile redesign (2026-12): the homepage books (calendar first), and the
+   * one definitive plan comparison is /membership/plans with its own
+   * canonical again, so it is listed. Bump both dates on the release day so
+   * the IndexNow step submits them.
+   */
+  { path: "/", changeFrequency: "weekly", priority: 1, updated: "2026-12-11" },
+  { path: "/membership/plans", changeFrequency: "weekly", priority: 0.97, updated: "2026-12-11" },
   /* The category explainer and the canonical "how Profixter membership works". */
   { path: "/handyman-membership", changeFrequency: "monthly", priority: 0.96, updated: CONTENT_RELEASE_DATE },
   /* /membership is not listed: it canonicalises to /membership/plans (2026-11-03). */
@@ -285,7 +291,7 @@ export const PROFIXTER_STRUCTURED_DATA = {
         "@type": "Offer",
         name: `${plan.name} membership`,
         description: plan.description,
-        url: `${SITE_URL}/#plans`,
+        url: `${SITE_URL}/membership/plans`,
         price: plan.price.toFixed(2),
         priceCurrency: "USD",
         availability: "https://schema.org/InStock",

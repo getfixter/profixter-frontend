@@ -12,7 +12,18 @@ import { useContactCompletion } from "@/app/components/auth/ContactCompletion";
 import ConfirmEmailOffer from "@/app/components/auth/ConfirmEmailOffer";
 import { useAuth } from "@/lib/useAuth";
 import { addHome, missingContact } from "@/lib/auth2";
-import { createBooking, createOneTimeVisitCheckout, getOneTimeVisitConfig } from "@/lib/booking-service";
+import {
+  bookIncludedFullDay,
+  createBooking,
+  createFullDayCheckout,
+  createOneTimeVisitCheckout,
+  getFullDayAvailability,
+  getFullDayConfig,
+  getFullDayEligibility,
+  getOneTimeVisitConfig,
+  type FullDayAvailabilityDay,
+  type FullDayEligibility,
+} from "@/lib/booking-service";
 import { PLAN_DETAILS } from "@/lib/stripe-links";
 import { trackEvent, trackInitiateCheckout } from "@/lib/analytics";
 import {
@@ -29,14 +40,16 @@ import {
   saveHandymanPhotos,
   type HandymanDraft,
 } from "@/lib/handyman-draft";
-import SlotPicker, { formatWhen } from "./SlotPicker";
+import LoyaltyEarnedPopup from "./LoyaltyEarnedPopup";
+import InstallAppCard from "@/app/components/pwa/InstallAppCard";
+import SlotPicker, { formatTime12, formatWhen } from "./SlotPicker";
 import PhotoPicker from "./PhotoPicker";
 import WelcomeOfferBanner from "@/app/components/membership/WelcomeOfferBanner";
 import { WELCOME_OFFER_ERROR_CODES, formatCents, offerPrice, useWelcomeOffer } from "@/lib/welcome-offer";
 import HoldCountdown from "./HoldCountdown";
 import { useServiceTextsOptIn } from "@/app/components/booking/ServiceTextsOptIn";
 import { afterLayout, revealFirstError, scrollBehavior } from "@/lib/form-guide";
-import { GUEST_CHECKOUT_CONSENT_TEXT, GuestCheckoutError, abandonGuestCheckout, guestOneTimeCheckout } from "@/lib/guest-checkout";
+import { abandonGuestCheckout } from "@/lib/guest-checkout";
 import { clarityBookingEvent } from "@/lib/clarity";
 import { announceBookingSucceeded } from "@/lib/booking-events";
 
@@ -86,8 +99,28 @@ const PLAN_IDS: string[] = PLAN_DETAILS.map((p) => p.id);
 const TZ = "America/New_York";
 const MEMBER_LEAD_DAYS = 7;
 
-type Step = 1 | 2 | 3 | 4;
-type Choice = "" | "member" | "one_time" | "membership";
+/*
+ * The mobile redesign (2026-12) puts the time first, as on the homepage:
+ *   1. When and what - the live calendar and the job description (the
+ *      homepage shows exactly this step; "Continue booking" brings the draft here)
+ *   2. Where - the address and optional photos
+ *   3. Account - signed out only: create one or sign in (everything is kept)
+ *   4. Service - One-Time Visit, Membership or Full Day (a member home: its
+ *      included visit, or a Full Day), each re-checked against its own rules
+ *   5. Review and pay
+ * Guests no longer pay without an account here; /visit/<token> links and the
+ * guest endpoints keep working for checkouts already made.
+ */
+type Step = 1 | 2 | 3 | 4 | 5;
+type Choice = "" | "member" | "one_time" | "membership" | "full_day";
+const STEP_TITLES: Record<Step, string> = {
+  1: "Pick a time",
+  2: "Where is the job?",
+  3: "Create your account",
+  4: "Choose your service",
+  5: "Review and pay",
+};
+type FullDayState = { price: number | null; hours: number; included: boolean; checking: boolean; days: FullDayAvailabilityDay[]; error: string };
 
 function todayNY() {
   return new Date().toLocaleDateString("en-CA", { timeZone: TZ });
@@ -130,18 +163,6 @@ function addTask(task: string, text: string) {
 function words(text: string) {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
-const phoneDigits = (value: string) => {
-  const d = String(value || "").replace(/\D/g, "");
-  return d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
-};
-/* The guest details step, the same rules the server applies (routes/guestBookings readGuest). */
-function contactErrors(d: { name: string; phone: string; email: string }) {
-  const found: Record<string, string> = {};
-  if (d.name.trim().length < 2 || !/\s/.test(d.name.trim())) found.name = "Enter your first and last name.";
-  if (phoneDigits(d.phone).length !== 10) found.phone = "Enter a 10-digit mobile number.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) found.email = "Enter a valid email.";
-  return found;
-}
 function sameAddress(a: { line1?: string; zip?: string }, b: { line1?: string; zip?: string }) {
   const norm = (v?: string) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   return norm(a.line1) === norm(b.line1) && norm(a.zip) === norm(b.zip);
@@ -176,10 +197,16 @@ export default function HandymanBooker({
   const [banner, setBanner] = useState<{ tone: "info" | "warn" | "ok"; text: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<null | { when: string; pending?: boolean; draftId?: string; kind?: "member" | "membership_first" }>(null);
+  const [done, setDone] = useState<null | { when: string; pending?: boolean; draftId?: string; kind?: "member" | "membership_first" | "full_day" }>(null);
   // Still asking the server whether a paid first visit is booked (the "See my visits" button waits for the answer).
   const [checkingVisit, setCheckingVisit] = useState(false);
   const [memberLead, setMemberLead] = useState(false);
+  const [fd, setFd] = useState<FullDayState>({ price: null, hours: 8, included: false, checking: false, days: [], error: "" });
+  // Sent back from Review to change one thing: return there, not through every step again.
+  const backTo = useRef<Step | null>(null);
+  // Step 4 shows a member's included Full Day as Included (or says this month's is used) before they choose.
+  const [fdUsed, setFdUsed] = useState(false);
+  const [taskFocused, setTaskFocused] = useState(false);
   const pressing = useRef(false);
   const resumed = useRef(false);
   const started = useRef(false);
@@ -254,6 +281,9 @@ export default function HandymanBooker({
     getOneTimeVisitConfig()
       .then((c) => alive && setPrice(c.enabled ? Math.round(c.priceCents / 100) : null))
       .catch(() => alive && setPrice(99));
+    getFullDayConfig()
+      .then((c) => alive && setFd((f) => ({ ...f, price: c.enabled ? Math.round(c.priceCents / 100) : null, hours: c.approximateHours || 8 })))
+      .catch(() => alive && setFd((f) => ({ ...f, price: 499 })));
     return () => {
       alive = false;
     };
@@ -302,7 +332,7 @@ export default function HandymanBooker({
   const memberCalendar = memberLead || (isMemberHome && !exemptHome);
   // The new-customer welcome offer, for the home being booked (the server decides; this only shows it).
   const offerHome = selectedHome ? { addressId: selectedHome._id } : draft.address ? { line1: draft.address.line1, zip: draft.address.zip } : null;
-  const offer = useWelcomeOffer(Boolean(user) && step === 4 && !isMemberHome, offerHome);
+  const offer = useWelcomeOffer(Boolean(user) && step >= 4 && !isMemberHome, offerHome);
   const planCents = (id: string, fallback: number) => offer.plans[id]?.monthlyCents ?? fallback * 100;
   const chosenOffer = offerPrice(offer, plan, cycle);
   // The Membership card's "from" price: the lowest plan, on the cycle shown.
@@ -338,28 +368,33 @@ export default function HandymanBooker({
       setBanner({ tone: "warn", text: "Checkout canceled. Nothing was charged, and your details are saved." });
     }
     if (canceled === "membership") setBanner({ tone: "warn", text: "Membership checkout canceled. Nothing was charged." });
-    const hasJob = words(draft.task) >= 3 && (draft.addressId || draft.address);
+    const hasTask = words(draft.task) >= 3;
+    const hasPlace = Boolean(draft.addressId || draft.address);
+    const hasJob = hasTask && hasPlace;
     // A time the picker chose for them is a suggestion; only one they pressed Continue on counts.
     const hasTime = Boolean(draft.date && draft.time) && Boolean(draft.timeConfirmed || draft.holdToken);
     // A member home books its included visit, which the time picked before
     // signing in may be too soon for: say so now, not after a press.
-    const tooSoonForMember = Boolean(user && isMemberHome && !exemptHome && hasTime && draft.date < earliestMember && resume !== "membership");
-    if (tooSoonForMember) {
+    const tooSoonForMember = Boolean(user && isMemberHome && !exemptHome && hasTime && draft.date < earliestMember && resume !== "membership" && draft.choice !== "full_day");
+    if (embedded) {
+      // The homepage shows only the first step; "Continue booking" opens the rest at /book/handyman.
+    } else if (tooSoonForMember) {
       dropHold();
       update({ time: "", timeConfirmed: false });
-      setBanner({ tone: "info", text: "Member visits are booked at least 7 days ahead, so we picked the earliest member time. Change it if you like." });
-      setStep(2);
-    } else if (user && hasJob && hasTime) setStep(4);
-    else if (!user && hasJob && hasTime && !Object.keys(contactErrors(draft)).length) {
-      // A guest with every detail (back from Stripe, or handed over from the Free Visit): One-Time is what they can pay for.
-      setChoice((c) => c || draft.choice || "one_time");
-      setStep(4);
-    }
-    else if (hasJob) setStep(hasTime ? 3 : 2);
+      setBanner({ tone: "info", text: "We picked the next open time for your visit. Change it if you like - your job and address are saved." });
+      // Continue goes on to Choose your service: the address is already known, never asked again.
+      if (hasPlace) backTo.current = 4;
+      setStep(1);
+    } else if (hasTask && hasTime && hasPlace) {
+      // Signed in: choose a service, or straight to Review when one is already chosen (a plan button, or back from Stripe).
+      if (user) setStep(draft.choice && (canceled || resume || draft.choice === "membership" || params.get("membership")) ? 5 : 4);
+      else setStep(3);
+    } else if (hasTask && hasTime) setStep(2);
+    if (user && !embedded && draft.choice === "full_day" && hasJob) void checkFullDay();
     // Back from signing in: keep holding their time (extends it, or holds it
     // afresh if it lapsed). Not after a checkout - their own pending booking
     // still has the time until Stripe lets it go.
-    if (hasJob && hasTime && !tooSoonForMember && !canceled && !resume && !draft.pendingBookingId) {
+    if (!embedded && hasTask && hasTime && !tooSoonForMember && !canceled && !resume && !draft.pendingBookingId && draft.choice !== "full_day") {
       void holdTime(draft.date, draft.time, draft.holdToken);
     }
     if (resume === "membership" && user) {
@@ -390,9 +425,9 @@ export default function HandymanBooker({
     else update({ addressId });
   }, [user, homes, draft.addressId, draft.address, useNewAddress, update]);
 
-  const goStep2 = () => {
+  /* Step 2 -> account or service: the address (typed, or a saved home). */
+  const goFromWhere = () => {
     const found: Record<string, string> = {};
-    if (words(draft.task) < 3) found.task = "Tell us in a few words what needs doing.";
     const typed = !user || useNewAddress || !homes.length;
     if (typed) {
       /*
@@ -414,7 +449,15 @@ export default function HandymanBooker({
       update({ address: { line1: typedAddress.line1, unit: typedAddress.unit, city: typedAddress.city, state: typedAddress.state || "NY", zip: typedAddress.zip, placeId: typedAddress.placeId, lat: typedAddress.lat, lng: typedAddress.lng }, addressId: "" });
     }
     trackEvent("handyman_job_described", { photos: photos.length });
-    setStep(2);
+    if (user) clarityBookingEvent("booking_details_completed", "handyman");
+    if (backTo.current && user) {
+      const to = backTo.current;
+      backTo.current = null;
+      setStep(to);
+      if (choice === "full_day") void checkFullDay();
+      return;
+    }
+    setStep(user ? 4 : 3);
   };
 
   /*
@@ -432,7 +475,7 @@ export default function HandymanBooker({
       if (f.code === "SLOT_UNAVAILABLE") {
         update({ time: "", timeConfirmed: false, holdToken: "", holdFor: "", holdExpiresAt: "" });
         setErrors({ when: "That time was just taken, so we picked the next opening - everything else is saved." });
-        setStep(2);
+        setStep(1);
         return false;
       }
       return true;
@@ -445,37 +488,100 @@ export default function HandymanBooker({
     update({ holdToken: "", holdFor: "", holdExpiresAt: "" });
   };
 
-  const goStep3 = async () => {
+  /* Step 1 -> where: a real time, held for them, and the job in a few words. */
+  const goFromWhen = async () => {
     if (busy) return;
-    if (!draft.date || !draft.time) {
-      setErrors({ when: "Pick a day and a time." });
-      return;
-    }
-    if (memberCalendar && draft.date < earliestMember) {
-      setErrors({ when: "Member visits are booked at least 7 days ahead. Pick a later day." });
-      return;
-    }
-    setErrors({});
+    const found: Record<string, string> = {};
+    if (!draft.date || !draft.time) found.when = "Pick a day and a time.";
+    else if (memberCalendar && draft.date < earliestMember) found.when = "That day isn't open for your visit. Pick a later day.";
+    if (words(draft.task) < 3) found.task = "Tell us what needs doing, in at least 3 words.";
+    setErrors(found);
+    if (Object.keys(found).length) return;
     setBusy(true);
     const held = await holdTime(draft.date, draft.time, draft.holdToken);
     setBusy(false);
     if (!held) return;
     update({ timeConfirmed: true });
     trackEvent("handyman_time_selected", {});
-    if (user) clarityBookingEvent("booking_details_completed", "handyman");
-    setStep(user ? 4 : 3);
+    if (embedded) {
+      router.push("/book/handyman");
+      return;
+    }
+    if (backTo.current && user && (draft.addressId || draft.address)) {
+      const to = backTo.current;
+      backTo.current = null;
+      setStep(to);
+      return;
+    }
+    setStep(2);
   };
 
-  /* Signed out: the details a paid visit needs. Everything else is already saved. */
-  const goGuestStep4 = () => {
-    const found = contactErrors(draft);
-    setErrors(found);
-    if (Object.keys(found).length) return;
-    update({ name: draft.name.trim(), email: draft.email.trim(), phone: phoneDigits(draft.phone) });
-    trackEvent("handyman_guest_details_entered", {});
-    clarityBookingEvent("booking_details_completed", "handyman");
-    setChoice((c) => c || "one_time");
-    setStep(4);
+  /* A Full Day is booked by the day: which days are open from the one they picked, and is theirs included. */
+  const checkFullDay = async () => {
+    setFd((f) => ({ ...f, checking: true, error: "" }));
+    const saved = loadHandymanDraft();
+    const picked = saved?.date || draft.date || todayNY();
+    const from = picked < todayNY() ? todayNY() : picked;
+    const addressId = saved?.addressId || draft.addressId;
+    try {
+      const [avail, elig] = await Promise.all([
+        getFullDayAvailability(from, addDays(from, 45)),
+        user && addressId ? getFullDayEligibility(addressId).catch(() => null) : Promise.resolve(null),
+      ]);
+      const open = (avail.days || []).filter((d) => d.available);
+      const current = saved?.fullDayDate || draft.fullDayDate || "";
+      const keep = current && open.some((d) => d.date === current) ? current : open.some((d) => d.date === picked) ? picked : "";
+      update({ fullDayDate: keep });
+      const e = elig as (null | { includedAvailable?: boolean; loyaltyAvailable?: boolean; freeDayAvailable?: boolean });
+      setFd((f) => ({
+        ...f,
+        checking: false,
+        days: open.slice(0, 8),
+        included: Boolean(e && (e.includedAvailable || e.loyaltyAvailable || e.freeDayAvailable)),
+        error: open.length ? "" : "No Full Day is open in the next few weeks. Call 631-599-1363 and we'll find one.",
+      }));
+    } catch {
+      setFd((f) => ({ ...f, checking: false, error: "We couldn't check Full Day dates. Check your connection and try again." }));
+    }
+  };
+
+  /* Step 4: whether this home has an included Full Day right now (Elite, loyalty). */
+  const eligibilityHome = step === 4 && user && isMemberHome ? selectedHome?._id || "" : "";
+  useEffect(() => {
+    if (!eligibilityHome) return;
+    let live = true;
+    getFullDayEligibility(eligibilityHome)
+      .then((e) => {
+        if (!live) return;
+        const x = e as FullDayEligibility & { loyaltyAvailable?: boolean; freeDayAvailable?: boolean };
+        setFd((f) => ({ ...f, included: Boolean(x.includedAvailable || x.loyaltyAvailable || x.freeDayAvailable) }));
+        setFdUsed(Boolean(x.includedUsed));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [eligibilityHome]);
+
+  /* Step 4: the service, re-checked against its own rules before Review. */
+  const chooseService = async (c: Choice) => {
+    setErrors({});
+    setBanner(null);
+    setChoice(c);
+    update({ choice: c });
+    trackEvent("handyman_option_selected", { choice: c });
+    if (c === "member" && draft.date < earliestMember && !exemptHome) {
+      // Member visits start 7 days out: the time picked first can't be used. Everything else stays.
+      setMemberLead(true);
+      dropHold();
+      update({ time: "", timeConfirmed: false });
+      setBanner({ tone: "info", text: `${formatWhen(draft.date, draft.time)} isn't open for your visit, so we picked the next open time below - your job and address are saved.` });
+      backTo.current = 5;
+      setStep(1);
+      return;
+    }
+    if (c === "full_day") void checkFullDay();
+    setStep(5);
   };
 
   const signIn = (mode: "signin" | "signup") => {
@@ -569,16 +675,17 @@ export default function HandymanBooker({
         tone: "info",
         text:
           view.reason === "member_lead_time"
-            ? "Your membership is active. Member visits are booked at least 7 days ahead, so please pick a time below - we've also emailed you."
+            ? "Your membership is active. Please pick a time below for your visit - we've also emailed you."
             : "Your membership is active. The time you chose was just taken, so please pick another below - we've also emailed you, and we can book it by phone.",
       });
-      setStep(2);
+      backTo.current = 5;
+      setStep(1);
       return;
     }
     if (view?.status === "expired") {
       setBanner({ tone: "warn", text: "That checkout expired before it was paid. Nothing was charged - your details are saved." });
       update({ firstVisitDraftId: "" });
-      setStep(4);
+      setStep(5);
       return;
     }
     // Paid but not finished yet (Stripe or the membership still on its way): the server books it and emails them.
@@ -656,15 +763,18 @@ export default function HandymanBooker({
       if (!home?.hasActiveSubscription) {
         setBanner({ tone: "info", text: "Your membership is being set up. Give it a moment, then press Book my visit." });
         setChoice("member");
-        setStep(4);
+        setStep(5);
         return;
       }
       if (!saved.date || (saved.date < earliestMember && !home.firstVisitExempt)) {
         setMemberLead(true);
         dropHold();
         update({ time: "", timeConfirmed: false });
-        setBanner({ tone: "ok", text: "Welcome to Profixter! Member visits are booked at least 7 days ahead, so we picked the earliest one. Change it if you like, then Continue." });
-        setStep(2);
+        setBanner({ tone: "ok", text: "Welcome to Profixter! We picked the next open time for your visit. Change it if you like, then Continue." });
+        setChoice("member");
+        update({ choice: "member" });
+        backTo.current = 5;
+        setStep(1);
         return;
       }
       setChoice("member");
@@ -672,76 +782,10 @@ export default function HandymanBooker({
     } catch (error) {
       const f = failure(error, "We couldn't book that time.");
       setBanner({ tone: "warn", text: f.code === "SLOT_UNAVAILABLE" ? "That time was just taken. Pick another - your membership is active." : f.message });
-      setStep(2);
+      backTo.current = 5;
+      setStep(1);
     } finally {
       setBusy(false);
-    }
-  };
-
-  /*
-   * A guest's One-Time Visit: straight to Stripe, no account. The server holds
-   * the time, names the booking, and keeps the owner's review; the page only
-   * opens the checkout it is given (or, for a press it has already been paid
-   * for, the status of that payment).
-   */
-  const submitGuest = async () => {
-    const clientRequestId = draft.clientRequestId || newClientRequestId();
-    update({ clientRequestId, choice: "one_time" });
-    trackEvent("handyman_option_selected", { choice: "one_time", guest: true });
-    trackInitiateCheckout({ content_name: "one_time_visit", value: price ?? undefined, currency: "USD" });
-    const address = draft.address;
-    if (!address) {
-      setStep(1);
-      setErrors({ address: "Enter the service address: start typing, then choose it from the list." });
-      return;
-    }
-    try {
-      const res = await guestOneTimeCheckout({
-        contact: { name: draft.name.trim(), phone: phoneDigits(draft.phone), email: draft.email.trim() },
-        address: { line1: address.line1, unit: address.unit, city: address.city, state: address.state || "NY", zip: address.zip, lat: address.lat, lng: address.lng },
-        note: draft.task.trim(),
-        selectedTask: draft.task.trim().slice(0, 120),
-        requestedDate: draft.date,
-        requestedTime: draft.time,
-        holdToken: draft.holdToken || undefined,
-        photos,
-        clientRequestId,
-        tracking: checkoutTracking(),
-      });
-      if ("alreadyPaid" in res) {
-        // This press was already paid for: show where it stands, never a second checkout.
-        window.location.assign(res.sessionId ? `/book/confirmation?booking_id=${res.bookingId}&session_id=${res.sessionId}` : "/book/confirmation");
-        return;
-      }
-      update({ pendingBookingId: res.bookingId, holdToken: "", holdFor: "", holdExpiresAt: "" });
-      clarityBookingEvent("booking_request_submitted", "handyman", res.bookingId);
-      window.location.assign(res.url);
-    } catch (error) {
-      const e = error instanceof GuestCheckoutError ? error : new GuestCheckoutError(0, "ERROR", "Something went wrong. Please try again.");
-      if (e.code === "SLOT_UNAVAILABLE") {
-        update({ time: "", timeConfirmed: false, clientRequestId: "", holdToken: "", holdFor: "", holdExpiresAt: "" });
-        setErrors({ when: "That time was just taken, so we picked the next opening - everything else is saved." });
-        setStep(2);
-      } else if (e.field === "address") {
-        update({ clientRequestId: "" });
-        setErrors({ address: e.message });
-        setStep(1);
-      } else if (e.field === "task") {
-        update({ clientRequestId: "" });
-        setErrors({ task: e.message });
-        setStep(1);
-      } else if (e.field === "name" || e.field === "phone" || e.field === "email") {
-        update({ clientRequestId: "" });
-        setErrors({ [e.field]: e.message });
-        setStep(3);
-      } else if (e.code === "GUEST_CHECKOUT_UNAVAILABLE") {
-        setBanner({ tone: "info", text: "Please sign in or create an account to book this visit - everything you entered is saved." });
-        setStep(3);
-      } else {
-        // A network failure keeps the press id: trying again reopens the same checkout, never a second one.
-        if (e.code !== "NETWORK") update({ clientRequestId: "" });
-        setBanner({ tone: "warn", text: e.message });
-      }
     }
   };
 
@@ -752,35 +796,59 @@ export default function HandymanBooker({
     setBanner(null);
     try {
       if (!user) {
-        if (choice === "membership") {
-          // A membership belongs to an account: ask for it now, with the draft and the hold kept.
-          signIn("signup");
-          return;
-        }
-        await submitGuest();
+        // Every service is booked on an account (step 3); a lost session goes back to it with the draft kept.
+        signIn("signin");
         return;
       }
       if (!(await ensureContact())) return;
       const addressId = await resolveAddressId();
       if (!addressId) {
-        setStep(1);
+        setStep(2);
         setErrors({ address: "Please enter the service address." });
         return;
       }
       const clientRequestId = draft.clientRequestId || newClientRequestId();
       update({ clientRequestId, choice, plan, cycle });
-      trackEvent("handyman_option_selected", { choice, plan: choice === "membership" ? plan : undefined });
 
       if (choice === "member") {
         if (draft.date < earliestMember && !exemptHome) {
           setMemberLead(true);
           dropHold();
           update({ time: "", timeConfirmed: false });
-          setBanner({ tone: "info", text: "Member visits are booked at least 7 days ahead, so we picked the earliest member time. Change it if you like." });
-          setStep(2);
+          setBanner({ tone: "info", text: "We picked the next open time for your visit. Change it if you like." });
+          backTo.current = 5;
+          setStep(1);
           return;
         }
         await bookMemberVisit(addressId);
+        return;
+      }
+
+      if (choice === "full_day") {
+        const day = draft.fullDayDate || "";
+        if (!day || !fd.days.some((d) => d.date === day)) {
+          setErrors({ fullday: "Choose an open day for your Full Day." });
+          return;
+        }
+        // The 90-minute time held in step 1 is not used by a Full Day: let it go, so it cannot block their own day.
+        dropHold();
+        const data = { addressId, date: day, note: draft.task.trim(), images: photos };
+        if (fd.included) {
+          const res = await bookIncludedFullDay(data);
+          trackEvent("full_day_booked", { included: true, source: "book_a_handyman" });
+          clarityBookingEvent("booking_request_submitted", "handyman", String(res.bookingNumber || ""));
+          await applyServiceTextsOptIn();
+          await clearHandymanDraft();
+          setDone({ when: formatWhen(day, ""), kind: "full_day" });
+          announceBookingSucceeded("handyman");
+          return;
+        }
+        trackInitiateCheckout({ content_name: "full_day_visit", value: fd.price ?? undefined, currency: "USD" });
+        const res = await createFullDayCheckout({ ...data, returnTo: "handyman" });
+        update({ pendingBookingId: res.bookingId });
+        clarityBookingEvent("booking_request_submitted", "handyman", res.bookingId);
+        await applyServiceTextsOptIn();
+        window.location.assign(res.url);
         return;
       }
 
@@ -839,7 +907,12 @@ export default function HandymanBooker({
       if (f.code === "SLOT_UNAVAILABLE") {
         update({ time: "", timeConfirmed: false, clientRequestId: "", holdToken: "", holdFor: "", holdExpiresAt: "" });
         setErrors({ when: "That time was just taken, so we picked the next opening - everything else is saved." });
-        setStep(2);
+        backTo.current = 5;
+        setStep(1);
+      } else if (choice === "full_day") {
+        // The day may have just gone: show the days that are open now, with everything else kept.
+        setBanner({ tone: "warn", text: f.message || "We couldn't book that Full Day. Please choose another day." });
+        void checkFullDay();
       } else if (WELCOME_OFFER_ERROR_CODES.includes(f.code)) {
         // Nothing was opened. The page re-prices to the regular price and they decide again.
         offer.refresh();
@@ -893,11 +966,15 @@ export default function HandymanBooker({
           <dl className="bk-done-facts" data-done-facts>
             <div>
               <dt>Visit</dt>
-              <dd>{done.kind === "membership_first" ? "First membership visit" : "Membership visit"}</dd>
+              <dd>{done.kind === "membership_first" ? "First membership visit" : done.kind === "full_day" ? "Full Day (included)" : "Membership visit"}</dd>
             </div>
             <div>
               <dt>When</dt>
               <dd>{done.when}</dd>
+            </div>
+            <div>
+              <dt>Payment</dt>
+              <dd data-done-payment>{done.kind === "membership_first" ? "Membership paid" : "Included in your membership - no charge"}</dd>
             </div>
             <div>
               <dt>Status</dt>
@@ -905,7 +982,7 @@ export default function HandymanBooker({
             </div>
           </dl>
           <p className="bk-note" data-done-next>
-            Next: we review the request and text or email you once it&apos;s confirmed. To change or cancel, open My Visits or call or text 631-599-1363.
+            Next: we review the request and text or email you once it&apos;s confirmed. To change or cancel, open My Account or call or text 631-599-1363.
           </p>
           <div className="bk-actions">
             {done.pending && checkingVisit ? (
@@ -913,66 +990,122 @@ export default function HandymanBooker({
                 Finishing your booking…
               </button>
             ) : (
-              <Link className="bk-btn bk-btn--primary bk-btn--block" href="/book#your-visits" data-see-visits="ready">
-                See my visits
+              <Link className="bk-btn bk-btn--primary bk-btn--block" href="/account" data-see-visits="ready">
+                Go to My Account
               </Link>
             )}
           </div>
           {/* Bought with one code: offer to confirm the receipt email (2026-11-20). */}
           {done.kind === "membership_first" ? <ConfirmEmailOffer /> : null}
+          <div className="mt-4">
+            <InstallAppCard context="booked" />
+          </div>
         </div>
       </div>
     );
   }
 
   const heldSlot = draft.holdToken && draft.holdFor ? { date: draft.holdFor.slice(0, 10), time: draft.holdFor.slice(11) } : null;
-  const err = (k: string) => (errors[k] ? <p className="bk-error">{errors[k]}</p> : null);
+  const err = (k: string) => (errors[k] ? <p className="bk-error" data-error-for={k}>{errors[k]}</p> : null);
   const typedMode = !user || useNewAddress || !homes.length;
   const addressLine = selectedHome
     ? [selectedHome.line1, selectedHome.city, selectedHome.zip].filter(Boolean).join(", ")
     : draft.address
       ? [draft.address.line1, draft.address.city, draft.address.zip].filter(Boolean).join(", ")
       : "";
+  const planName = selectedHome?.plan ? `${selectedHome.plan.charAt(0).toUpperCase()}${selectedHome.plan.slice(1)}` : "";
+  const fdDay = fd.days.find((d) => d.date === draft.fullDayDate) || null;
+  const serviceName =
+    choice === "member" ? "Member visit (included)" : choice === "one_time" ? "One-Time Visit" : choice === "membership" ? `${(PLAN_DETAILS.find((p) => p.id === plan) || PLAN_DETAILS[0]).name} membership` : choice === "full_day" ? "Full Day" : "";
+  const fdLabel = fd.included ? "Included" : fd.price != null ? `$${fd.price}` : "";
+  /* Back from Review to change one thing, then straight back to Review. */
+  const change = (to: Step) => {
+    backTo.current = 5;
+    setStep(to);
+  };
+  const payLabel =
+    choice === "member"
+      ? "Book my visit"
+      : choice === "one_time"
+        ? `Pay${price != null ? ` $${price}` : ""} and request visit`
+        : choice === "full_day"
+          ? fd.included
+            ? "Book my Full Day"
+            : `Pay${fd.price != null ? ` $${fd.price}` : ""} and request Full Day`
+          : choice === "membership"
+            ? chosenOffer
+              ? `Continue to checkout · ${formatCents(chosenOffer.firstCents)} first ${cycle === "annual" ? "year" : "month"}`
+              : (() => {
+                  // The price they will be charged, on the button as for every other service.
+                  const p = PLAN_DETAILS.find((x) => x.id === plan) || PLAN_DETAILS[0];
+                  return `Continue to checkout · ${formatCents(cycleCents(p.id, p.price))}/${cycle === "annual" ? "yr" : "mo"}`;
+                })()
+            : "Choose a service";
 
   return (
     <div className={embedded ? "bk bk--embedded" : "bk"} data-handyman-booker data-step={step} ref={rootRef} onFocusCapture={markStarted} onPointerDownCapture={markStarted}>
-      {/* On the homepage the panel's tab names the flow, and step 1's own label says what to do. */}
+      {/* A newly earned Loyalty Benefit, once (acknowledged on the server when dismissed). */}
+      {user && isMemberHome && selectedHome ? <LoyaltyEarnedPopup addressId={selectedHome._id} /> : null}
       {!embedded ? (
         <header className="bk-head">
-          <span className="bk-eyebrow">Book a Handyman</span>
-          <h1 className="bk-title">
-            {step === 1 ? "What needs doing?" : step === 2 ? "When works for you?" : step === 3 ? "Your details" : "How would you like to book?"}
-          </h1>
+          <span className="bk-eyebrow">Book a handyman · Step {step} of 5</span>
+          <h1 className="bk-title">{STEP_TITLES[step]}</h1>
         </header>
-      ) : step > 1 ? (
-        <h2 className="bk-step-title">{step === 2 ? "When works for you?" : step === 3 ? "Your details" : "How would you like to book?"}</h2>
       ) : null}
-      <div className="bk-steps" aria-hidden="true">
-        {[1, 2, 3, 4].map((n) => <span key={n} data-on={step >= n ? "1" : "0"} />)}
-      </div>
+      {!embedded ? (
+        <div className="bk-steps" aria-hidden="true">
+          {[1, 2, 3, 4, 5].map((n) => <span key={n} data-on={step >= n ? "1" : "0"} />)}
+        </div>
+      ) : null}
       {banner && <div className={`bk-banner bk-banner--${banner.tone}`} role="status">{banner.text}</div>}
-      {/*
-        Came from a plan button ("Choose Plus"): say, on every step before the
-        choice, that this is the membership they picked and when they pay.
-        Without it the page read as an unrelated "Book a Handyman" form.
-      */}
-      {choice === "membership" && step < 4 && !done ? (() => {
+      {/* Came from a plan button ("Choose Plus"): say which membership, and that payment is the last step. */}
+      {choice === "membership" && step < 4 && !embedded ? (() => {
         const chosen = PLAN_DETAILS.find((p) => p.id === plan) || PLAN_DETAILS[0];
         return (
           <div className="bk-banner bk-banner--info" data-chosen-plan={chosen.id}>
             {chosen.name} membership · {formatCents(cycleCents(chosen.id, chosen.price))}
-            {cycle === "annual" ? "/yr" : "/mo"}. First, your first visit; you pay on the last step.{" "}
-            <Link href="/membership/plans" data-link="change-plan">Change plan</Link>
+            {cycle === "annual" ? "/yr" : "/mo"}. You pay on the last step.{" "}
+            <Link href="/membership/plans" data-link="change-plan">Compare plans</Link>
           </div>
         );
       })() : null}
 
       {step === 1 && (
-        <section className="bk-card">
+        <section className="bk-card" data-step-when>
+          <div className="bk-field" data-error={errors.when ? "1" : undefined}>
+            <span className="bk-label">Pick a day and time</span>
+            <SlotPicker date={draft.date} time={draft.time} onChange={onWhen} visit={memberCalendar ? "membership" : undefined} held={heldSlot} />
+            {err("when")}
+          </div>
           <div className="bk-field" data-error={errors.task ? "1" : undefined}>
-            <label className="bk-label" htmlFor="bk-task">Describe the job</label>
+            <div className="bk-label-row">
+              <label className="bk-label" htmlFor="bk-task">What needs doing?</label>
+              {taskFocused ? (
+                <button type="button" className="bk-done-key" onPointerDown={(e) => e.preventDefault()} onClick={() => (document.activeElement as HTMLElement | null)?.blur()} data-action="keyboard-done">
+                  Done
+                </button>
+              ) : null}
+            </div>
+            <textarea
+              data-clarity-mask="true"
+              id="bk-task"
+              className="bk-textarea"
+              name="task"
+              rows={3}
+              aria-invalid={errors.task ? "true" : undefined}
+              value={draft.task}
+              onFocus={() => setTaskFocused(true)}
+              onBlur={() => setTaskFocused(false)}
+              onChange={(e) => {
+                update({ task: e.target.value });
+                if (errors.task && words(e.target.value) >= 3) setErrors((x) => ({ ...x, task: "" }));
+              }}
+              placeholder="For example: fix a leaking kitchen faucet and hang two shelves"
+              maxLength={1200}
+            />
+            {err("task")}
             <div className="bk-chips" role="group" aria-label="Common jobs - tap to add">
-              {JOB_SHORTCUTS.map((job) => {
+              {JOB_SHORTCUTS.slice(0, 6).map((job) => {
                 const added = hasTask(draft.task, job.text);
                 return (
                   <button key={job.label} type="button" className="bk-chip" aria-pressed={added} data-shortcut={job.label} onClick={() => update({ task: addTask(draft.task, job.text).slice(0, 1200) })}>
@@ -982,12 +1115,29 @@ export default function HandymanBooker({
                 );
               })}
             </div>
-            <textarea data-clarity-mask="true" id="bk-task" className="bk-textarea" name="task" aria-invalid={errors.task ? "true" : undefined} value={draft.task} onChange={(e) => update({ task: e.target.value })} placeholder="Tap a job above, or describe it in a few words" maxLength={1200} />
-            {err("task")}
+          </div>
+          <div className="bk-actions bk-actions--bar" data-fixed-bottom>
+            <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={goFromWhen} disabled={busy} data-action="continue-booking">
+              {busy ? "Holding your time…" : embedded ? "Continue booking" : "Continue"}
+            </button>
+          </div>
+          {embedded && !user ? (
+            <p className="bk-note bk-center" data-signin-hint>
+              Already have an account? <Link href="/signin">Sign in</Link>
+            </p>
+          ) : null}
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="bk-card" data-step-where>
+          <div className="bk-summary" style={{ marginBottom: 14 }}>
+            <span><b>{formatWhen(draft.date, draft.time)}</b> · <button type="button" className="bk-link" onClick={() => setStep(1)}>Change</button></span>
+            {draft.holdToken && draft.holdExpiresAt ? <HoldCountdown expiresAt={draft.holdExpiresAt} style={{ marginTop: 2 }} /> : null}
           </div>
           <div className="bk-field" data-error={errors.address ? "1" : undefined} data-address-field>
             <span className="bk-label">Service address</span>
-            {typedMode ? <span className="bk-hint" data-address-hint>Type your street address. If suggestions appear, tap yours.</span> : null}
+            {typedMode ? <span className="bk-hint" data-address-hint>Start typing, then tap your address. Nassau and Suffolk only.</span> : null}
             {!typedMode ? (
               <>
                 <select className="bk-input" value={draft.addressId} onChange={(e) => update({ addressId: e.target.value, address: null })} data-input="home">
@@ -1021,133 +1171,60 @@ export default function HandymanBooker({
             )}
             {err("address")}
           </div>
-          <span className="bk-label">Photos <small>(optional, helps us prepare)</small></span>
+          <span className="bk-label">Photos <small>(optional)</small></span>
           <PhotoPicker photos={photos} onChange={setPhotos} />
-          <div className="bk-actions">
-            <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={goStep2} data-action="to-step-2">Continue</button>
+          <div className="bk-actions bk-actions--bar" data-fixed-bottom>
+            <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={goFromWhere} data-action="continue-where">Continue</button>
           </div>
+          <button type="button" className="bk-link bk-center" onClick={() => setStep(1)}>Back</button>
         </section>
       )}
 
-      {step === 2 && (
-        <section className="bk-card" data-error={errors.when ? "1" : undefined}>
-          {memberCalendar && <p className="bk-note" style={{ marginBottom: 10 }}>Member visits start 7 days out.</p>}
-          <SlotPicker date={draft.date} time={draft.time} onChange={onWhen} visit={memberCalendar ? "membership" : undefined} held={heldSlot} />
-          {err("when")}
-          <div className="bk-actions">
-            <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={goStep3} disabled={busy} data-action="to-step-3">{busy ? "Holding your time…" : "Continue"}</button>
-            <button type="button" className="bk-link" onClick={() => setStep(1)}>Back</button>
-          </div>
-        </section>
-      )}
-
-      {/*
-        Buying a membership (a plan button chose it): it is kept on an account,
-        so step 3 is the account, not the guest details - asking for name, phone
-        and email here and then sending them to sign up anyway made them type
-        it all twice and contradicted "No account needed". Everyone else (a
-        One-Time Visit) books as a guest below.
-      */}
-      {step === 3 && choice === "membership" && (
+      {step === 3 && (
         <section className="bk-card" data-auth-step>
-          <div className="bk-summary" style={{ marginBottom: 16 }}>
+          <div className="bk-summary" style={{ marginBottom: 14 }}>
             <span><b>{formatWhen(draft.date, draft.time)}</b></span>
             <span>{addressLine}</span>
           </div>
           {draft.holdToken && draft.holdExpiresAt ? <HoldCountdown expiresAt={draft.holdExpiresAt} style={{ marginTop: 0, marginBottom: 10 }} /> : null}
-          <p className="bk-lede" style={{ marginTop: 0 }}>A membership is kept on your account. Create it, or sign in - your job, address and time are saved.</p>
-          <div className="bk-actions">
+          <p className="bk-lede" style={{ marginTop: 0 }}>Create a free account to choose your service and pay. Your time, job and address are saved.</p>
+          <div className="bk-actions bk-actions--bar" data-fixed-bottom>
             <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={() => signIn("signup")} data-action="create-account">Create account</button>
-            <button type="button" className="bk-btn bk-btn--block" onClick={() => signIn("signin")} data-action="sign-in">I have an account</button>
-            <button type="button" className="bk-link" onClick={() => { setChoice("one_time"); }} data-action="book-once-instead">Just one visit? Book it without an account</button>
-            <button type="button" className="bk-link" onClick={() => setStep(2)}>Back</button>
           </div>
-        </section>
-      )}
-
-      {step === 3 && choice !== "membership" && (
-        <section className="bk-card" data-guest-details>
-          <div className="bk-summary" style={{ marginBottom: 16 }}>
-            <span><b>{formatWhen(draft.date, draft.time)}</b></span>
-            <span>{addressLine}</span>
-          </div>
-          {draft.holdToken && draft.holdExpiresAt ? <HoldCountdown expiresAt={draft.holdExpiresAt} style={{ marginTop: 0, marginBottom: 10 }} /> : null}
-          <p className="bk-lede" style={{ marginTop: 0 }}>Who should we confirm with? No account needed.</p>
-          {(["name", "phone", "email"] as const).map((k) => (
-            <label key={k} className="bk-field bk-float" data-error={errors[k] ? "1" : undefined} data-clarity-mask="true">
-              <input
-                name={k}
-                className="bk-input bk-input--float"
-                placeholder=" "
-                enterKeyHint={k === "email" ? "done" : "next"}
-                aria-invalid={errors[k] ? "true" : undefined}
-                {...(k === "name"
-                  ? { autoComplete: "name", autoCapitalize: "words" }
-                  : k === "phone"
-                    ? { type: "tel", inputMode: "tel" as const, autoComplete: "tel-national" }
-                    : { type: "email", inputMode: "email" as const, autoComplete: "email", autoCapitalize: "none", spellCheck: false })}
-                value={draft[k]}
-                onChange={(e) => update({ [k]: e.target.value })}
-              />
-              <span className="bk-float-label">{k === "name" ? "Full name" : k === "phone" ? "Mobile phone" : "Email"}</span>
-              {err(k)}
-            </label>
-          ))}
-          <div className="bk-actions">
-            <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={goGuestStep4} data-action="guest-continue">Continue</button>
-            <button type="button" className="bk-link" onClick={() => signIn("signin")} data-action="sign-in">I have an account - sign in</button>
-            <button type="button" className="bk-link" onClick={() => setStep(2)}>Back</button>
-          </div>
+          <p className="bk-note bk-center" style={{ marginTop: 12 }}>
+            Already have an account?{" "}
+            <button type="button" className="bk-link" onClick={() => signIn("signin")} data-action="sign-in">Sign in</button>
+          </p>
+          <button type="button" className="bk-link bk-center" onClick={() => setStep(2)}>Back</button>
         </section>
       )}
 
       {step === 4 && (
-        <>
-          <section className="bk-card">
-            <div className="bk-summary" data-summary>
-              <span><b>{formatWhen(draft.date, draft.time)}</b> · <button type="button" className="bk-link" onClick={() => setStep(2)}>Change</button></span>
-              <span>{addressLine}</span>
-              <span>{draft.task.length > 90 ? `${draft.task.slice(0, 90)}…` : draft.task}</span>
-              {!user ? (
-                <span data-clarity-mask="true">
-                  {draft.name} · <button type="button" className="bk-link" onClick={() => setStep(3)}>Change</button>
-                </span>
-              ) : null}
-              {draft.holdToken && draft.holdExpiresAt ? <HoldCountdown expiresAt={draft.holdExpiresAt} /> : null}
-            </div>
-          </section>
-          <section className="bk-card" aria-label="How to book">
-            {isMemberHome && (
-              <button type="button" className="bk-option" aria-pressed={choice === "member"} onClick={() => setChoice("member")} data-option="member">
+        <section className="bk-card" aria-label="Choose your service" data-step-service>
+          <div className="bk-summary" style={{ marginBottom: 14 }}>
+            <span><b>{formatWhen(draft.date, draft.time)}</b> · {addressLine}</span>
+          </div>
+          <div className="bk-services">
+            {isMemberHome ? (
+              <button type="button" className="bk-option" aria-pressed={choice === "member"} onClick={() => chooseService("member")} data-option="member">
                 <div className="bk-option-top">
-                  <span className="bk-option-name">Use my membership<span className="bk-badge">Included</span></span>
-                  <span className="bk-option-price">$0</span>
+                  <span className="bk-option-name">Member visit</span>
+                  <span className="bk-option-price">Included</span>
                 </div>
-                <p>This visit is part of your {selectedHome?.plan ? `${selectedHome.plan.charAt(0).toUpperCase()}${selectedHome.plan.slice(1)} ` : ""}membership. Member visits are booked 7+ days ahead.</p>
+                <p>Up to 90 minutes of work, part of your {planName} membership.</p>
               </button>
-            )}
-            {!isMemberHome && (
+            ) : (
               <>
-                <button type="button" className="bk-option" aria-pressed={choice === "one_time"} onClick={() => setChoice("one_time")} data-option="one_time">
+                <button type="button" className="bk-option" aria-pressed={choice === "one_time"} onClick={() => chooseService("one_time")} data-option="one_time">
                   <div className="bk-option-top">
                     <span className="bk-option-name">One-Time Visit</span>
-                    <span className="bk-option-price">{price != null ? `$${price}` : ""}<small> once</small></span>
+                    <span className="bk-option-price">{price != null ? `$${price}` : ""}</span>
                   </div>
-                  <p>One visit, up to 90 minutes of work. Pay once, no commitment. Materials not included.</p>
+                  <p>One visit with up to 90 minutes of labor. No membership.</p>
                 </button>
-                {/* "First Month" or "First Payment", as the server prices it: monthly only, or annual too (utils/welcomeOffer.js). */}
-                <WelcomeOfferBanner offer={offer} className="bk-offer" monthlyOnly={!Object.values(offer.plans).some((p) => p.firstYearCents != null)} />
-                <button type="button" className="bk-option" aria-pressed={choice === "membership"} onClick={() => setChoice("membership")} data-option="membership">
+                <button type="button" className="bk-option" aria-pressed={choice === "membership"} onClick={() => chooseService("membership")} data-option="membership">
                   <div className="bk-option-top">
-                    <span className="bk-option-name">
-                      Membership{teaserOffer ? <span className="bk-badge">{offer.percentOff}% off 1st {cycle === "annual" ? "year" : "month"}</span> : null}
-                    </span>
-                    {/*
-                      * The lowest plan's price, as the server prices it right now. While the
-                      * offer is on, the regular price is struck through beside the exact
-                      * first-payment price; the moment the countdown ends (or the server says
-                      * no) this is the regular price again - same render, no reload.
-                      */}
+                    <span className="bk-option-name">Membership</span>
                     {teaserOffer ? (
                       <span className="bk-option-price bk-option-price--offer" data-membership-teaser="offer">
                         <small>from </small>
@@ -1158,88 +1235,171 @@ export default function HandymanBooker({
                       <span className="bk-option-price" data-membership-teaser="regular">from {formatCents(cycleCents("basic", PLAN_DETAILS[0].price))}<small>{cycle === "annual" ? "/yr" : "/mo"}</small></span>
                     )}
                   </div>
-                  <p>
-                    Your personal handyman membership. Labor included for covered tasks. Monthly, or annual with 2 months free.
-                    {teaserOffer ? (
-                      <span className="bk-option-note" data-membership-teaser-note>
-                        {" "}{offer.percentOff}% off your first {cycle === "annual" ? "yearly" : "monthly"} payment only; then {formatCents(teaserOffer.regularCents)}/{cycle === "annual" ? "yr" : "mo"}.
-                      </span>
-                    ) : null}
-                  </p>
+                  <p>90-minute visits as often as you need, labor included. Month to month. This is your first visit.</p>
                 </button>
-                {choice === "membership" && (
-                  <div className="bk-cycle" role="radiogroup" aria-label="Billing">
-                    {(["monthly", "annual"] as const).map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        role="radio"
-                        aria-checked={cycle === c}
-                        className="bk-cycle-btn"
-                        data-cycle={c}
-                        onClick={() => {
-                          setCycle(c);
-                          update({ cycle: c });
-                        }}
-                      >
-                        {c === "monthly" ? "Monthly" : "Annual"}
-                        {c === "annual" ? <small>2 months free</small> : null}
+              </>
+            )}
+            <button type="button" className="bk-option" aria-pressed={choice === "full_day"} onClick={() => chooseService("full_day")} data-option="full_day">
+              <div className="bk-option-top">
+                <span className="bk-option-name">Full Day</span>
+                <span className="bk-option-price">{fd.included ? "Included" : fd.price != null ? `$${fd.price}` : ""}</span>
+              </div>
+              <p>
+                One Fixter for about {fd.hours} hours for a bigger list. Booked by the day.
+                {isMemberHome && planName === "Elite"
+                  ? fdUsed && !fd.included
+                    ? ` This month's included Full Day is used; another is $${fd.price ?? ""}.`
+                    : " One a month is included with Elite."
+                  : ""}
+              </p>
+            </button>
+          </div>
+          <p className="bk-note bk-center" style={{ marginTop: 12 }}>
+            <Link href="/membership/plans" data-link="compare-plans">Compare membership plans</Link>
+          </p>
+          <button type="button" className="bk-link bk-center" onClick={() => setStep(2)}>Back</button>
+        </section>
+      )}
+
+      {step === 5 && (
+        <>
+          <section className="bk-card" data-review>
+            <dl className="bk-review" data-summary>
+              <div>
+                <dt>Service</dt>
+                <dd>
+                  <span data-review-service>{serviceName}</span>{" "}
+                  <button type="button" className="bk-link" onClick={() => setStep(4)} data-change="service">Change</button>
+                </dd>
+              </div>
+              <div>
+                <dt>When</dt>
+                <dd>
+                  {choice === "full_day" ? (
+                    <span data-review-when>{fdDay ? `${formatWhen(fdDay.date, "")} · starts ${formatTime12(fdDay.startTime)}, about ${fd.hours} hours` : "Choose a day below"}</span>
+                  ) : (
+                    <>
+                      <span data-review-when>{formatWhen(draft.date, draft.time)}</span>{" "}
+                      <button type="button" className="bk-link" onClick={() => change(1)} data-change="when">Change</button>
+                    </>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Where</dt>
+                <dd>
+                  {addressLine} <button type="button" className="bk-link" onClick={() => change(2)} data-change="where">Change</button>
+                </dd>
+              </div>
+              <div>
+                <dt>Job</dt>
+                <dd>
+                  {draft.task.length > 120 ? `${draft.task.slice(0, 120)}…` : draft.task}{" "}
+                  <button type="button" className="bk-link" onClick={() => change(1)} data-change="job">Change</button>
+                </dd>
+              </div>
+              {choice !== "member" && choice !== "membership" ? (
+                <div>
+                  <dt>Price</dt>
+                  <dd data-review-price>{choice === "full_day" ? fdLabel : price != null ? `$${price}` : ""}{choice !== "full_day" || !fd.included ? " plus applicable tax" : ""}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {choice !== "full_day" && draft.holdToken && draft.holdExpiresAt ? <HoldCountdown expiresAt={draft.holdExpiresAt} /> : null}
+          </section>
+
+          {choice === "full_day" && (
+            <section className="bk-card" data-fullday-days data-error={errors.fullday ? "1" : undefined}>
+              {fd.checking ? (
+                <p className="bk-note">Checking Full Day dates…</p>
+              ) : fd.error ? (
+                <div className="bk-banner bk-banner--warn" role="status">
+                  {fd.error} <button type="button" className="bk-link" onClick={() => void checkFullDay()}>Try again</button>
+                </div>
+              ) : (
+                <>
+                  {draft.date && !fd.days.some((d) => d.date === draft.date) ? (
+                    <p className="bk-note" data-fullday-moved>
+                      A Full Day needs the whole day free, and {formatWhen(draft.date, "")} isn&apos;t open for one. Choose one of these days - everything else is saved.
+                    </p>
+                  ) : (
+                    <span className="bk-label">Full Day date</span>
+                  )}
+                  <div className="bk-days bk-days--wrap" role="group" aria-label="Choose a Full Day">
+                    {fd.days.map((d) => (
+                      <button key={d.date} type="button" className="bk-day" aria-pressed={draft.fullDayDate === d.date} data-fullday={d.date} onClick={() => { update({ fullDayDate: d.date }); setErrors({}); }}>
+                        <span>{formatWhen(d.date, "").split(",")[0]}</span>
+                        <b>{Number(d.date.slice(8))}</b>
+                        <span>{formatWhen(d.date, "").split(" ")[1]}</span>
                       </button>
                     ))}
                   </div>
-                )}
+                </>
+              )}
+              {err("fullday")}
+            </section>
+          )}
+
+          {choice === "membership" && (
+            <section className="bk-card" aria-label="Plan">
+              <WelcomeOfferBanner offer={offer} className="bk-offer" monthlyOnly={!Object.values(offer.plans).some((p) => p.firstYearCents != null)} />
                 {choice === "membership" && (
-                  <div className="bk-plans" role="radiogroup" aria-label="Plan">
-                    {PLAN_DETAILS.map((p) => {
-                      const monthly = cycleCents(p.id, p.price);
-                      const first = cycle === "annual" ? offer.plans[p.id]?.firstYearCents : offer.plans[p.id]?.firstMonthCents;
-                      return (
-                        <button key={p.id} type="button" role="radio" className="bk-plan" aria-checked={plan === p.id} data-plan={p.id} onClick={() => setPlan(p.id)}>
-                          <b>{p.name}</b>
-                          <span className="bk-plan-labor">Labor included</span>
-                          {first != null ? (
-                            <span className="bk-plan-price" data-plan-offer>
-                              <s className="wo-was">{formatCents(monthly)}</s> <span className="wo-now">{formatCents(first)}</span> first {cycle === "annual" ? "year" : "month"}
-                            </span>
-                          ) : (
-                            <span className="bk-plan-price">{formatCents(monthly)}{cycle === "annual" ? "/yr" : "/mo"}</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {choice === "membership" && (
-                  <p className="bk-note bk-plan-terms" data-plan-terms>
-                    {cycle === "annual"
-                      ? chosenOffer
-                        ? `${formatCents(chosenOffer.firstCents)} for your first year, then ${formatCents(chosenOffer.regularCents)}/year, plus applicable taxes. Pay for 10 months, get 12. Billed once a year.`
-                        : "Pay for 10 months, get 12. Billed once a year, plus applicable taxes."
-                      : chosenOffer
-                        ? `${formatCents(chosenOffer.firstCents)} for your first month, then ${formatCents(chosenOffer.regularCents)}/month afterward, plus applicable taxes. Month to month, cancel anytime.`
-                        : "Billed monthly, plus applicable taxes. Month to month, cancel anytime."}{" "}
-                    <Link href="/membership/plans" data-link="all-plans">See all plans</Link>
-                  </p>
-                )}
-              </>
-            )}
-            {!user && choice === "membership" ? (
-              <p className="bk-note" style={{ marginTop: 12 }} data-membership-needs-account>
-                A membership is kept on your account, so the next step creates it. Your job, address and time are saved.
-              </p>
-            ) : null}
-            <p className="bk-note" style={{ marginTop: 14 }}>
-              Need a whole day? <Link href="/book?visit=full-day">Book a Full Day</Link>
-            </p>
-          </section>
-          {/*
-            An account made with a phone code has no name or email yet, and a
-            booking needs both: the press below asks for them (the email with a
-            code) before Stripe. Said here, so it is not a surprise after a
-            button showing a price. Above the texts box, which must stay
-            directly above the button (A2P evidence, BackEnd
-            test_a2p_public_evidence).
-          */}
+                <div className="bk-cycle" role="radiogroup" aria-label="Billing">
+                  {(["monthly", "annual"] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      aria-checked={cycle === c}
+                      className="bk-cycle-btn"
+                      data-cycle={c}
+                      onClick={() => {
+                        setCycle(c);
+                        update({ cycle: c });
+                      }}
+                    >
+                      {c === "monthly" ? "Monthly" : "Annual"}
+                      {c === "annual" ? <small>2 months free</small> : null}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {choice === "membership" && (
+                <div className="bk-plans" role="radiogroup" aria-label="Plan">
+                  {PLAN_DETAILS.map((p) => {
+                    const monthly = cycleCents(p.id, p.price);
+                    const first = cycle === "annual" ? offer.plans[p.id]?.firstYearCents : offer.plans[p.id]?.firstMonthCents;
+                    return (
+                      <button key={p.id} type="button" role="radio" className="bk-plan" aria-checked={plan === p.id} data-plan={p.id} onClick={() => setPlan(p.id)}>
+                        <b>{p.name}</b>
+                        <span className="bk-plan-labor">Labor included</span>
+                        {first != null ? (
+                          <span className="bk-plan-price" data-plan-offer>
+                            <s className="wo-was">{formatCents(monthly)}</s> <span className="wo-now">{formatCents(first)}</span> first {cycle === "annual" ? "year" : "month"}
+                          </span>
+                        ) : (
+                          <span className="bk-plan-price">{formatCents(monthly)}{cycle === "annual" ? "/yr" : "/mo"}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {choice === "membership" && (
+                <p className="bk-note bk-plan-terms" data-plan-terms>
+                  {cycle === "annual"
+                    ? chosenOffer
+                      ? `${formatCents(chosenOffer.firstCents)} for your first year, then ${formatCents(chosenOffer.regularCents)}/year, plus applicable taxes. Pay for 10 months, get 12. Billed once a year.`
+                      : "Pay for 10 months, get 12. Billed once a year, plus applicable taxes."
+                    : chosenOffer
+                      ? `${formatCents(chosenOffer.firstCents)} for your first month, then ${formatCents(chosenOffer.regularCents)}/month afterward, plus applicable taxes. Month to month, cancel anytime.`
+                      : "Billed monthly, plus applicable taxes. Month to month, cancel anytime."}{" "}
+                  <Link href="/membership/plans" data-link="all-plans">See all plans</Link>
+                </p>
+              )}
+            </section>
+          )}
+
           {user && choice && choice !== "member" && (missingContact(user).name || missingContact(user).email) ? (
             <p className="bk-note" style={{ marginTop: 12 }} data-contact-next>
               Next: {missingContact(user).name && missingContact(user).email ? "your name and an email for receipts" : missingContact(user).name ? "your name" : "an email for receipts"}
@@ -1247,35 +1407,17 @@ export default function HandymanBooker({
             </p>
           ) : null}
           {serviceTextsOptIn ? <div className="bk-texts">{serviceTextsOptIn}</div> : null}
-          <div className="bk-actions">
-            <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={submit} disabled={!choice || busy} data-action="book-handyman">
+          <div className="bk-actions bk-actions--bar" data-fixed-bottom>
+            <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={submit} disabled={!choice || busy || (choice === "full_day" && (fd.checking || !fdDay))} data-action="book-handyman">
               {busy ? <span className="bk-spinner" aria-hidden="true" /> : null}
-              {choice === "member"
-                ? "Book my visit"
-                : choice === "one_time"
-                  ? `Continue to payment${price != null ? ` · $${price}` : ""}`
-                  : choice === "membership" && !user
-                    ? "Create account and continue"
-                    : choice === "membership"
-                    ? chosenOffer
-                      ? `Continue to checkout · ${formatCents(chosenOffer.firstCents)} first ${cycle === "annual" ? "year" : "month"}`
-                      : "Continue to membership checkout"
-                    : "Choose an option"}
+              {payLabel}
             </button>
-            <p className="bk-note" style={{ textAlign: "center" }}>
-              {choice === "member"
-                ? "We'll confirm your appointment after we review it."
-                : "Secure payment by Stripe. We'll confirm your appointment after we review it."}
-            </p>
-            {!user && choice === "one_time" ? (
-              <p className="bk-fine" data-contact-consent>
-                {GUEST_CHECKOUT_CONSENT_TEXT}{" "}
-                <a href="/communication-consent#service-texts" target="_blank" rel="noopener noreferrer">SMS Terms</a>
-                {" · "}
-                <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
-              </p>
-            ) : null}
           </div>
+          <p className="bk-note bk-center" data-review-next>
+            {choice === "member" || (choice === "full_day" && fd.included)
+              ? "Nothing to pay. We review every request and confirm your appointment by text or email."
+              : "Secure payment by Stripe. Payment holds your spot; we review every request and confirm your appointment by text or email."}
+          </p>
         </>
       )}
       {contactSheet}

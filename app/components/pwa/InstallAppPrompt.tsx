@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/useAuth";
+import { getInstallPrompt, runInstallPrompt, startInstallCapture, subscribeInstallPrompt } from "@/lib/install-prompt";
 
 type BeforeInstallPromptChoice = {
   outcome: "accepted" | "dismissed";
@@ -21,12 +22,15 @@ type NavigatorWithStandalone = Navigator & {
 const INSTALLED_KEY = "profixter:pwa-installed";
 const DISMISSED_KEY = "profixter:pwa-install-dismissed";
 
+/*
+ * My Account and the booking confirmation show the inline "Install Profixter"
+ * card (InstallAppCard) instead, so this floating bar stays off them: one
+ * offer per page (mobile redesign, 2026-12).
+ */
 const ALLOWED_PATH_PREFIXES = [
-  "/account",
   "/membership",
   "/membership-info",
   "/confirmationpage",
-  "/book/confirmation",
 ];
 
 const BLOCKED_PATH_PREFIXES = [
@@ -123,28 +127,19 @@ export default function InstallAppPrompt() {
     window.addEventListener("resize", updateEnvironment);
     window.addEventListener("orientationchange", updateEnvironment);
 
-    const handleAppInstalled = () => {
-      setStorageFlag(window.localStorage, INSTALLED_KEY);
-      setDeferredPrompt(null);
-      setIsInstalled(true);
+    /* The event is kept in lib/install-prompt for the session (shared with InstallAppCard). */
+    startInstallCapture();
+    const sync = () => {
+      setDeferredPrompt(getInstallPrompt() as BeforeInstallPromptEvent | null);
+      setIsInstalled(isStandaloneMode() || storageFlag(window.localStorage, INSTALLED_KEY));
     };
-
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setDeferredPrompt(event as BeforeInstallPromptEvent);
-    };
-
-    window.addEventListener("appinstalled", handleAppInstalled);
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    sync();
+    const unsubscribe = subscribeInstallPrompt(sync);
 
     return () => {
       window.removeEventListener("resize", updateEnvironment);
       window.removeEventListener("orientationchange", updateEnvironment);
-      window.removeEventListener("appinstalled", handleAppInstalled);
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handleBeforeInstallPrompt
-      );
+      unsubscribe();
     };
   }, []);
 
@@ -186,18 +181,10 @@ export default function InstallAppPrompt() {
   const handleInstall = async () => {
     if (!deferredPrompt) return;
 
-    try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      setDeferredPrompt(null);
-
-      if (choice.outcome === "accepted") {
-        setStorageFlag(window.localStorage, INSTALLED_KEY);
-        setIsInstalled(true);
-      } else {
-        dismissForSession();
-      }
-    } catch {
+    const outcome = await runInstallPrompt();
+    if (outcome === "accepted") {
+      setIsInstalled(true);
+    } else {
       dismissForSession();
     }
   };

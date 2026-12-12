@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useAuth } from "@/lib/useAuth";
 import {
   cancelSubscription,
-  changeSubscriptionPlan,
   reactivateSubscription,
   getMySubscriptions,
   createBillingPortalSession,
@@ -36,6 +35,7 @@ const CANCELLATION_REASONS: Array<{ value: CancellationReason; label: string }> 
   { value: "other", label: "Something else" },
 ];
 import ManagePlanModal from "./ManagePlanModal";
+import ChangePlanSheet, { planKey as toChangePlanKey, type PlanKey as ChangePlanKey } from "./ChangePlanSheet";
 import GiftMembershipSection from "./GiftMembershipSection";
 import GiftEntryPoint from "./GiftEntryPoint";
 import GiftsSentSection from "./GiftsSentSection";
@@ -96,7 +96,7 @@ const PLAN_INCLUDES: Record<PlanKey, string[]> = {
   elite: [
     "Everything in Premium, plus project time",
     "Book up to 2 visits at a time, as often as you need",
-    "Two Priority Visits per month",
+    "One Priority (emergency) Visit per month",
     "One full project day per month (up to 8 hours)",
   ],
 };
@@ -113,29 +113,7 @@ const PLAN_DISPLAY_NAMES: Record<PlanKey, string> = {
   elite: "Elite",
 };
 
-const PLAN_RANK: Record<PlanKey, number> = {
-  basic: 1,
-  plus: 2,
-  premium: 3,
-  elite: 4,
-};
 
-function classifyChange(
-  sub: ManagedSubscription,
-  newPlan: PlanKey,
-  newCycle: "monthly" | "annual"
-): "upgrade" | "downgrade" | "same" {
-  const currentPlan = sub.subscriptionType as PlanKey;
-  const currentCycle = sub.billingCycle || "monthly";
-  const currentRank = PLAN_RANK[currentPlan] ?? 0;
-  const newRank = PLAN_RANK[newPlan] ?? 0;
-
-  if (currentRank === newRank && currentCycle === newCycle) return "same";
-  if (newRank > currentRank) return "upgrade";
-  if (newRank < currentRank) return "downgrade";
-  if (currentCycle === "monthly" && newCycle === "annual") return "upgrade";
-  return "downgrade";
-}
 
 function formatPlanName(plan: string) {
   return String(plan || "")
@@ -324,10 +302,7 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
   const [reactivatingId, setReactivatingId] = useState<string | null>(null);
 
   const [planChangeTarget, setPlanChangeTarget] = useState<ManagedSubscription | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<PlanKey>("plus");
-  const [selectedCycle, setSelectedCycle] = useState<"monthly" | "annual">("monthly");
-  const [planChanging, setPlanChanging] = useState(false);
-  const [planChangeConfirmOpen, setPlanChangeConfirmOpen] = useState(false);
+  const [planChangeInitial, setPlanChangeInitial] = useState<ChangePlanKey | null>(null);
 
   /*
    * Lock the page while a dialog is open.
@@ -386,6 +361,23 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
         });
 
         setSubscriptions(ranked);
+
+        /*
+         * /account?tab=plan&change=premium, from the plan comparison's
+         * Upgrade/Downgrade buttons: open the change sheet on that plan. The
+         * parameter is removed so Back or a reload does not reopen it.
+         */
+        const wanted = toChangePlanKey(new URLSearchParams(window.location.search).get("change"));
+        if (wanted) {
+          const live = ranked.find((s) => isManageableStatus(s.status) && s.stripeManaged && !s.cancelAtPeriodEnd);
+          if (live) {
+            setPlanChangeInitial(wanted);
+            setPlanChangeTarget(live);
+          }
+          const params = new URLSearchParams(window.location.search);
+          params.delete("change");
+          window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+        }
 
         /*
          * Loyalty is fetched per property, after the plans are on screen.
@@ -707,46 +699,6 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
     }
   };
 
-  const reviewPlanChange = () => {
-    if (!planChangeTarget) return;
-    if (planChangeType === "same") {
-      setError("You're already on this plan.");
-      return;
-    }
-    setError("");
-    setPlanChangeConfirmOpen(true);
-  };
-
-  const handlePlanChange = async () => {
-    if (!planChangeTarget?.addressId) return;
-
-    setPlanChanging(true);
-    setError("");
-    setNotice("");
-
-    try {
-      const result = await changeSubscriptionPlan({
-        addressId: planChangeTarget.addressId,
-        plan: selectedPlan,
-        billingCycle: selectedCycle,
-      });
-      setSubscriptions((current) =>
-        current.map((s) => (s._id === result.subscription._id ? result.subscription : s))
-      );
-      setNotice(
-        planChangeType === "downgrade"
-          ? "Your downgrade has been scheduled."
-          : "Your plan has been updated."
-      );
-      setPlanChangeTarget(null);
-      setPlanChangeConfirmOpen(false);
-    } catch (err: unknown) {
-      setError(getSubscriptionActionErrorMessage(err));
-    } finally {
-      setPlanChanging(false);
-    }
-  };
-
   const Card = ({
     children,
     className = "",
@@ -759,19 +711,6 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
     >
       {children}
     </div>
-  );
-
-  const planChangeType =
-    planChangeTarget
-      ? classifyChange(planChangeTarget, selectedPlan, selectedCycle)
-      : "same";
-  const planChangeCurrentPlan = planChangeTarget?.subscriptionType as PlanKey | undefined;
-  const planChangeCurrentPrice = planChangeTarget
-    ? planChangeTarget.planPrice || PLAN_PRICES[planChangeCurrentPlan || "plus"]
-    : null;
-  const planChangeNextPrice = PLAN_PRICES[selectedPlan];
-  const planChangeRenewalDate = formatDate(
-    planChangeTarget?.currentPeriodEnd || planChangeTarget?.nextPaymentDate || null
   );
 
   return (
@@ -1087,6 +1026,20 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
                             Manage Billing
                           </button>
                         )}
+
+                        {subscription.stripeManaged && !subscription.cancelAtPeriodEnd ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlanChangeInitial(null);
+                              setPlanChangeTarget(subscription);
+                            }}
+                            className="w-full rounded-[10px] border border-[#306EEC] bg-white py-3 text-base font-semibold text-[#1D4ED8] transition hover:bg-[#F0F6FF]"
+                            data-action="change-plan"
+                          >
+                            Upgrade or downgrade
+                          </button>
+                        ) : null}
 
                         {showCancellationUi ? (
                           <button
@@ -1495,207 +1448,30 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
         </ModalOverlay>
       ) : null}
 
-      {/* ── Plan change modal ── */}
+      {/* ── Plan change (mobile redesign 2026-12): price and start date from the server first ── */}
       {planChangeTarget ? (
-        <ModalOverlay
-          onBackdropClick={() => {
-            if (!planChanging) setPlanChangeTarget(null);
+        <ChangePlanSheet
+          subscription={planChangeTarget}
+          initialPlan={planChangeInitial}
+          onClose={() => setPlanChangeTarget(null)}
+          onChanged={(next, message) => {
+            setSubscriptions((current) => current.map((s) => (s._id === next._id ? next : s)));
+            setNotice(message);
+            setError("");
+            setPlanChangeTarget(null);
           }}
-        >
-          <div
-            className="w-full max-w-lg rounded-[10px] bg-white p-6 shadow-[0_20px_100px_rgba(0,0,0,0.35)] sm:p-7"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h3 className="mb-1 text-xl font-semibold text-[color:var(--ui-ink)]">Change plan</h3>
-            <p className="mb-5 text-sm text-[color:var(--ui-text-2)]">
-              Current: {formatPlanName(planChangeTarget.subscriptionType)},{" "}
-              {planChangeTarget.billingCycle}
-            </p>
-
-            {/* Plan selector */}
-            <div className="mb-4 space-y-2">
-              {(["basic", "plus", "premium", "elite"] as PlanKey[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setSelectedPlan(p)}
-                  className={`flex w-full items-center justify-between rounded-[10px] border px-4 py-3 text-left transition ${
-                    selectedPlan === p
-                      ? "border-[#306EEC] bg-[color:var(--ui-bg-soft)]"
-                      : "border-[color:var(--ui-line)] bg-white/70 hover:bg-white"
-                  }`}
-                >
-                  <div>
-                    <div className="text-sm font-semibold text-[color:var(--ui-ink)]">
-                      {PLAN_DISPLAY_NAMES[p]}
-                    </div>
-                    <div className="text-xs text-[color:var(--ui-text-2)]">{PLAN_INCLUDES[p][0]}</div>
-                  </div>
-                  <div className="ml-4 shrink-0 text-right">
-                    <div className="text-base font-semibold text-[color:var(--ui-ink)]">${PLAN_PRICES[p]}</div>
-                    <div className="text-xs text-[color:var(--ui-text-2)]">/mo</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* Billing cycle */}
-            <div className="mb-5 flex gap-3">
-              {(["monthly", "annual"] as const).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setSelectedCycle(c)}
-                  className={`flex-1 rounded-[10px] border py-2.5 text-sm font-semibold capitalize transition ${
-                    selectedCycle === c
-                      ? "border-[#306EEC] bg-[color:var(--ui-bg-soft)] text-[color:var(--ui-accent-ink)]"
-                      : "border-[color:var(--ui-line)] bg-white/70 text-[color:var(--ui-ink)] hover:bg-white"
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-
-            {/* Change type note */}
-            {planChangeType !== "same" ? (
-              <div
-                className={`mb-5 rounded-[10px] border p-3 text-sm ${
-                  planChangeType === "upgrade"
-                    ? "border-[#86EFAC]/50 bg-[#ECFDF3] text-[#166534]"
-                    : "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
-                }`}
-              >
-                {planChangeType === "upgrade"
-                  ? "Upgrade is applied immediately. A prorated charge will be made today for the difference."
-                  : "Downgrade takes effect at your next billing date. Your current plan stays active until then."}
-              </div>
-            ) : (
-              <div className="mb-5 rounded-[10px] border border-[color:var(--ui-line)] bg-[color:var(--ui-bg-soft)] p-3 text-sm font-semibold text-[color:var(--ui-ink)]">
-                You&apos;re already on this plan.
-              </div>
-            )}
-
-            {error ? (
-              <div className="mb-4 rounded-[10px] border border-[#FCA5A5]/60 bg-[#FEF2F2] px-4 py-3 text-sm font-semibold text-[#B91C1C]">
-                {error}
-              </div>
-            ) : null}
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                disabled={planChanging}
-                onClick={() => setPlanChangeTarget(null)}
-                className="flex-1 rounded-[10px] border border-[color:var(--ui-line)] bg-white py-3 font-semibold text-[color:var(--ui-ink)] transition hover:bg-[color:var(--ui-bg-soft)] disabled:opacity-60"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={planChanging || planChangeType === "same"}
-                onClick={reviewPlanChange}
-                className="flex-1 rounded-[10px] bg-[color:var(--ui-ink)] py-3 font-semibold text-white transition hover:bg-[color:var(--ui-ink-2)] disabled:opacity-60"
-              >
-                {planChangeType === "upgrade"
-                  ? "Review Upgrade"
-                  : planChangeType === "downgrade"
-                    ? "Review Downgrade"
-                    : "You're already on this plan."}
-              </button>
-            </div>
-          </div>
-        </ModalOverlay>
+        />
       ) : null}
 
-      {planChangeTarget && planChangeConfirmOpen ? (
-        <ModalOverlay
-          z="z-[90]"
-          tint="bg-black/60"
-          onBackdropClick={() => {
-            if (!planChanging) setPlanChangeConfirmOpen(false);
-          }}
-        >
-          <div
-            className="w-full max-w-lg rounded-[10px] bg-white p-6 shadow-[0_20px_100px_rgba(0,0,0,0.35)] sm:p-7"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h3 className="text-2xl font-semibold text-[color:var(--ui-ink)]">
-              {planChangeType === "upgrade"
-                ? `You're upgrading from ${formatPlanName(planChangeCurrentPlan || "")} to ${formatPlanName(selectedPlan)}.`
-                : `You're scheduling a downgrade from ${formatPlanName(planChangeCurrentPlan || "")} to ${formatPlanName(selectedPlan)}.`}
-            </h3>
-
-            <div className="mt-5 grid gap-3 rounded-[10px] border border-[color:var(--ui-line)] bg-[color:var(--ui-bg-soft)] p-4 text-sm text-[color:var(--ui-ink)] sm:grid-cols-2">
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--ui-text-2)]">Current plan</div>
-                <div className="mt-1 font-semibold">{formatPlanName(planChangeCurrentPlan || "")}</div>
-                <div className="text-[color:var(--ui-text-2)]">
-                  ${planChangeCurrentPrice ?? 0}/month
-                </div>
-              </div>
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--ui-text-2)]">New plan</div>
-                <div className="mt-1 font-semibold">{formatPlanName(selectedPlan)}</div>
-                <div className="text-[color:var(--ui-text-2)]">
-                  ${planChangeNextPrice}/month
-                </div>
-              </div>
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--ui-text-2)]">Billing cycle</div>
-                <div className="mt-1 font-semibold capitalize">{selectedCycle}</div>
-              </div>
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--ui-text-2)]">Effective timing</div>
-                <div className="mt-1 font-semibold">
-                  {planChangeType === "upgrade"
-                    ? "Starts immediately"
-                    : "Starts on your next billing date"}
-                </div>
-                {planChangeType === "downgrade" && planChangeRenewalDate ? (
-                  <div className="text-[color:var(--ui-text-2)]">{planChangeRenewalDate}</div>
-                ) : null}
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-relaxed text-[color:var(--ui-text-2)]">
-              {planChangeType === "upgrade"
-                ? "Stripe may charge a prorated amount today based on the time left in your billing period."
-                : "You'll keep your current plan until the end of this billing period."}
-            </p>
-
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={planChanging}
-                onClick={() => setPlanChangeConfirmOpen(false)}
-                className="h-[46px] rounded-[10px] border border-[color:var(--ui-line)] bg-white font-semibold text-[color:var(--ui-ink)] transition hover:bg-[color:var(--ui-bg-soft)] disabled:opacity-60"
-              >
-                Go Back
-              </button>
-              <button
-                type="button"
-                disabled={planChanging}
-                onClick={handlePlanChange}
-                className="h-[46px] rounded-[10px] bg-[color:var(--ui-ink)] font-semibold text-white transition hover:bg-[color:var(--ui-ink-2)] disabled:opacity-60"
-              >
-                {planChanging
-                  ? "Updating..."
-                  : planChangeType === "upgrade"
-                    ? "Confirm Upgrade"
-                    : "Schedule Downgrade"}
-              </button>
-            </div>
-          </div>
-          {/* Only rendered when the server says gifting is live. */}
+      {/*
+        Gifting on the plan tab. These sat inside the never-opened plan-change
+        confirm dialog (since 3f8c817), so they never showed; moved out
+        2026-12. Both render nothing when there is nothing to show.
+      */}
+      <div className="mt-6 space-y-4" data-plan-gifts>
         <GiftEntryPoint />
-        {/*
-          And the other half of gifting: what this account has already sent.
-          Renders nothing for the overwhelming majority who have sent none.
-        */}
         <GiftsSentSection />
-      </ModalOverlay>
-      ) : null}
+      </div>
     </>
   );
 }
