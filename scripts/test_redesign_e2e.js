@@ -261,7 +261,7 @@ async function publicSection() {
     check(`old/known link ${p} -> ${r.status}${r.location ? " " + r.location : ""}`, ok);
   }
   const home = await (await fetch(BASE + "/")).text();
-  check("homepage title and description", /<title>Book a Handyman Online on Long Island \| Profixter<\/title>/.test(home) && /<meta name="description" content="[^"]{60,}/.test(home));
+  check("homepage title and description", /<title>Long Island Handyman: Book Online or Join a Membership \| Profixter<\/title>/.test(home) && /<meta name="description" content="[^"]{60,}/.test(home));
   check("homepage still has structured data", /application\/ld\+json/.test(home));
   const sitemap = await (await fetch(BASE + "/sitemap.xml")).text();
   check("sitemap lists the homepage and /membership/plans", /<loc>https:\/\/www\.profixter\.com\/?<\/loc>/.test(sitemap) && /membership\/plans/.test(sitemap));

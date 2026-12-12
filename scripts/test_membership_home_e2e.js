@@ -393,7 +393,7 @@ async function runRecovery(browser, db) {
   const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();
   check("the sitemap lists the homepage and /membership/plans", /<loc>https:\/\/www\.profixter\.com<\/loc>|<loc>https:\/\/www\.profixter\.com\/<\/loc>/.test(sitemap) && /membership\/plans</.test(sitemap));
   const home = await (await fetch(`${BASE}/`)).text();
-  check("homepage title, description and FAQ markup", /<title>Book a Handyman Online on Long Island \| Profixter<\/title>/.test(home) && /name="description" content="Book a local handyman online 24\/7 in Nassau and Suffolk/.test(home) && /"@type":"FAQPage"/.test(home));
+  check("homepage title, description and FAQ markup", /<title>Long Island Handyman: Book Online or Join a Membership \| Profixter<\/title>/.test(home) && /name="description" content="Book a local handyman online 24\/7 in Nassau and Suffolk/.test(home) && /"@type":"FAQPage"/.test(home));
 }
 
 (async () => {

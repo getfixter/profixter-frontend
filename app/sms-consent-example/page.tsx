@@ -38,10 +38,13 @@ import { absoluteUrl, DEFAULT_OG_IMAGE } from "@/lib/seo";
  * now lists every place consent is collected, as the code does it:
  *   1. the booking-step box, "Text me about my ProFixter visits"
  *      ("sms_service.booking.v2");
- *   2. the line under the guest Free Visit request button (no account, no
- *      checkbox; FrontEnd booking4/FreeVisitForm.tsx, BackEnd
- *      routes/freeVisitRequests.js), for texts about that one visit only
- *      (BackEnd utils/sms/smsEligibility.js GUEST_VISIT_TYPES);
+ *   2. the line under the pay button of a checkout made without an account
+ *      (no checkbox; FrontEnd booking/FullDayVisitPanel.tsx with
+ *      lib/guest-checkout.ts, BackEnd routes/guestBookings.js), for texts about
+ *      that one visit only (BackEnd utils/sms/smsEligibility.js
+ *      GUEST_CHECKOUT_VISIT_TYPES). Until 2026-12-12 this place was the guest
+ *      Free Visit request form; the program ended and /book/free now redirects
+ *      to Book a Handyman. Past requests keep the line they were given;
  *   3. account settings ("sms_service.settings.v1", "sms_marketing.settings.v1");
  *   4. staff recording a caller's yes or no in Admin, for texts about their
  *      visits ("sms_service.admin_phone.v1", or the guest visit's own record) -
@@ -63,7 +66,7 @@ import { absoluteUrl, DEFAULT_OG_IMAGE } from "@/lib/seo";
 
 const TITLE = "How ProFixter collects SMS consent";
 const DESCRIPTION =
-  "Evidence for carrier and A2P review: how ProFixter collects SMS consent, with annotated screenshots. The phone sign-up screen asks for no SMS consent. Texts about visits are optional: a box at booking, the line at the Free Visit request button, account settings, or a yes recorded by staff on a call. Customers switch on marketing texts themselves, in account settings or with an optional box on the mobile-number screen.";
+  "Evidence for carrier and A2P review: how ProFixter collects SMS consent, with annotated screenshots. The phone sign-up screen asks for no SMS consent. Texts about visits are optional: a box at booking, the line under the pay button when booking without an account, account settings, or a yes recorded by staff on a call. Customers switch on marketing texts themselves, in account settings or with an optional box on the mobile-number screen.";
 
 export const metadata: Metadata = {
   title: { absolute: `${TITLE} | ProFixter` },
@@ -157,9 +160,9 @@ export default function SmsConsentExamplePage() {
           <Link href="/signup" className="text-[color:var(--ui-accent-ink)] underline underline-offset-2">
             profixter.com/signup
           </Link>
-          , the booking step, the Free Visit request form at{" "}
-          <Link href="/book/free" className="text-[color:var(--ui-accent-ink)] underline underline-offset-2">
-            profixter.com/book/free
+          , the booking step, the checkout without an account at{" "}
+          <Link href="/book?visit=full-day" className="text-[color:var(--ui-accent-ink)] underline underline-offset-2">
+            profixter.com/book?visit=full-day
           </Link>
           , account settings, the mobile-number screen, and what our staff record on a phone call.{" "}
           <span className="font-semibold">It is not itself a way to sign up for text messages.</span> Nothing on this
@@ -206,11 +209,11 @@ export default function SmsConsentExamplePage() {
                 service texts only.
               </li>
               <li>
-                <span className="font-semibold">The Free Visit request form</span> (no account needed) &mdash; at
-                profixter.com/book/free and on the homepage. There is no checkbox. The line directly under the
-                &ldquo;Request my Free Visit&rdquo; button states what the person agrees to, with links to the SMS Terms
-                and the Privacy Policy; pressing the button is the agreement. It covers calls and texts about that one
-                requested visit and nothing else, never marketing.
+                <span className="font-semibold">The checkout without an account</span> (no account needed) &mdash; at
+                profixter.com/book?visit=full-day, where a visitor can pay for a Full Day without creating an account.
+                There is no checkbox. The line under the pay button states what the person agrees to, with links to the
+                SMS Terms and the Privacy Policy; pressing the button is the agreement. It covers calls and texts about
+                that one booked visit and nothing else, never marketing.
               </li>
               <li>
                 <span className="font-semibold">Account settings</span> &mdash; two separate, unchecked boxes, one for
@@ -264,8 +267,7 @@ export default function SmsConsentExamplePage() {
           <section>
             <h2 className="ui-h3 mb-3 !text-[19px] sm:!text-[21px]">3. The exact wording on each screen</h2>
             <p>
-              Verbatim, followed by what each choice covers. The document links at the booking box, the Free Visit line
-              , account settings and the mobile-number screen (the{" "}
+              Verbatim, followed by what each choice covers. The document links at the booking box, the checkout line, account settings and the mobile-number screen (the{" "}
               <a href="/communication-consent" className="underline underline-offset-4">
                 SMS Terms
               </a>
@@ -299,15 +301,15 @@ export default function SmsConsentExamplePage() {
               </Wording>
 
               <Wording
-                label="Free Visit request form - the line under the “Request my Free Visit” button (no account, no checkbox)"
-                quote="By requesting a visit, you agree that ProFixter may call or text you about this visit. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help."
+                label="Checkout without an account - the line under the pay button (no account, no checkbox)"
+                quote="By booking, you agree that ProFixter may call or text you about this visit. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help."
               >
                 Followed by the links &ldquo;SMS Terms&rdquo; (the service-texts section of the SMS Terms) and
-                &ldquo;Privacy&rdquo;. The person gives their name, mobile number, email, address and a preferred time,
-                and presses the button directly above this line; that press is the agreement. The request stores the
-                exact line shown and the time. It covers messages about that requested visit only: that the request was
-                received, its confirmation, reminders, a reschedule or cancellation, and who is coming. It is never used
-                for marketing or for any other visit, and a STOP ends it like any other text.
+                &ldquo;Privacy&rdquo;. The person gives their name, mobile number, email and address, picks a day, and
+                presses the pay button above this line; that press is the agreement. The visit stores the exact line
+                shown and the time. It covers messages about that booked visit only: its confirmation, reminders, a
+                reschedule or cancellation, and who is coming. It is never used for marketing or for any other visit,
+                and a STOP ends it like any other text.
               </Wording>
 
               <Wording
@@ -325,7 +327,7 @@ export default function SmsConsentExamplePage() {
                 &ldquo;Optional, and separate from the service texts above. Message frequency varies. Message and data
                 rates may apply. Reply STOP to opt out or HELP for help.&rdquo; Customers switch on marketing texts
                 themselves only here or with the optional box on the mobile-number screen: never on the phone sign-up
-                screen, never at booking, never at the Free Visit request, and never combined with anything required.
+                screen, never at booking, never at a checkout without an account, and never combined with anything required.
               </Wording>
 
               <Wording
@@ -401,13 +403,13 @@ export default function SmsConsentExamplePage() {
               <li>
                 <span className="font-semibold">Marketing SMS is separately optional</span>. Customers switch it on
                 themselves, in account settings or with the optional box on the mobile-number screen, each with its own
-                box and its own record. It is never switched on by verifying a number, by booking, by requesting a Free
-                Visit, or by anything said on a phone call.
+                box and its own record. It is never switched on by verifying a number, by booking, by paying without an
+                account, or by anything said on a phone call.
               </li>
               <li>
                 Every SMS box is unchecked by default and never pre-ticked: the customer performs the tick themselves.
-                The Free Visit request has no box: the agreement is pressing &ldquo;Request my Free Visit&rdquo;, with
-                the full line directly under it. On a call, staff must choose Yes or No, and neither is pre-selected.
+                The checkout without an account has no box: the agreement is pressing the pay button, with the full
+                line under it. On a call, staff must choose Yes or No, and neither is pre-selected.
               </li>
               <li>
                 Declining texts changes nothing about price, availability or service. Confirmations, reminders and
@@ -473,12 +475,12 @@ export default function SmsConsentExamplePage() {
             />
 
             <Evidence
-              label="C - The Free Visit request form: no account, no checkbox"
-              src="/compliance/a2p-v3-free-visit.png"
-              alt="The ProFixter Free Visit request form at phone width: the Request my Free Visit button with the consent line directly under it and links to the SMS Terms and Privacy Policy. There is no checkbox."
+              label="C - The checkout without an account: no checkbox"
+              src="/compliance/a2p-v4-guest-checkout.png"
+              alt="The ProFixter Full Day checkout without an account at phone width: the pay button with the consent line under it and links to the SMS Terms and Privacy Policy. There is no checkbox."
               width={390}
               height={844}
-              caption="The line directly under “Request my Free Visit” says ProFixter may call or text about this visit, with frequency, rates, STOP and HELP, and links to the SMS Terms and Privacy Policy. Pressing the button is the agreement. It covers that one requested visit only, never marketing."
+              caption="The line under the pay button says ProFixter may call or text about this visit, with frequency, rates, STOP and HELP, and links to the SMS Terms and Privacy Policy. Pressing the button is the agreement. It covers that one booked visit only, never marketing."
             />
 
             <Evidence
@@ -549,8 +551,9 @@ export default function SmsConsentExamplePage() {
               <li>where staff recorded it, the name of the staff member.</li>
             </ul>
             <p className="mt-3">
-              For a Free Visit requested without an account, the request and the visit keep the exact line shown under
-              the button and the time the button was pressed. For a visit staff booked by phone for someone without an
+              For a visit booked without an account, the visit keeps the exact line shown under the pay button and the
+              time the button was pressed. Free Visit requests made before the program ended (December 2026) keep the
+              line shown under their request button in the same way. For a visit staff booked by phone for someone without an
               account, the visit keeps the staff member&apos;s note that the caller agreed, with their name and the time.
             </p>
             <p className="mt-3">
@@ -590,10 +593,10 @@ export default function SmsConsentExamplePage() {
                 &mdash; the sign-up screen (no SMS consent is collected there)
               </li>
               <li>
-                <Link href="/book/free" className="text-[color:var(--ui-accent-ink)] underline underline-offset-2">
-                  https://www.profixter.com/book/free
+                <Link href="/book?visit=full-day" className="text-[color:var(--ui-accent-ink)] underline underline-offset-2">
+                  https://www.profixter.com/book?visit=full-day
                 </Link>{" "}
-                &mdash; the Free Visit request form (the consent line is under the request button)
+                &mdash; the checkout without an account (the consent line is under the pay button)
               </li>
               <li>
                 <Link href="/privacy" className="text-[color:var(--ui-accent-ink)] underline underline-offset-2">

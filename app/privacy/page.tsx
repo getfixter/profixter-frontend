@@ -46,7 +46,7 @@ export default function PrivacyPage() {
         </h1>
 
         <p className="text-[15px] sm:text-base text-[color:var(--ui-text-2)] text-center mb-8 leading-relaxed">
-          Effective Date: January 22, 2026 · Last updated: November 17, 2026 · Company:{" "}
+          Effective Date: January 22, 2026 · Last updated: December 12, 2026 · Company:{" "}
           <span className="font-semibold">Premium Island Homes Inc.</span>, doing
           business as{" "}
           <span className="font-semibold">“Profixter”</span> and/or{" "}
@@ -127,9 +127,9 @@ export default function PrivacyPage() {
               SMS consent: if you sign up with your phone, we text you a one-time
               verification code that you request, and nothing else. Service texts
               are offered as an optional unticked box when you book and in your
-              account settings; when you request a Free Visit without an account,
-              the line under the request button tells you we may call or text you
-              about that visit; and when you book by phone, our staff ask whether
+              account settings; when you pay for a visit without an account, the
+              line under the pay button tells you we may call or text you about
+              that visit; and when you book by phone, our staff ask whether
               you agree to texts about your visits and record your answer.
               Marketing texts are a separate, optional choice that you turn on
               yourself, in your account settings or with the optional box on the
@@ -144,9 +144,9 @@ export default function PrivacyPage() {
                 Appointment confirmations, reminders, scheduling updates and
                 service notifications are sent only if you tick &ldquo;Text me about
                 my ProFixter visits&rdquo; when you book, switch service texts on in
-                your account settings, request a Free Visit under the line that says
-                we may call or text you about that visit (those texts are about that
-                visit only), or tell our staff on a call that you agree to texts
+                your account settings, pay for a visit without an account under the
+                line that says we may call or text you about that visit (those texts
+                are about that visit only), or tell our staff on a call that you agree to texts
                 about your visits. The box is never pre-ticked, it is never required
                 to book, and service texts can be switched off in your account
                 settings, or by replying STOP, at any time. Giving us a

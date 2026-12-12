@@ -23,7 +23,7 @@ import { absoluteUrl, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
  * Everything on the page is rendered on the server (ISR, hourly), so the H1,
  * the plan prices, the FAQ and the reviews are in the HTML.
  */
-const TITLE = "Book a Handyman Online on Long Island | Profixter";
+const TITLE = "Long Island Handyman: Book Online or Join a Membership | Profixter";
 const DESCRIPTION =
   "Book a local handyman online 24/7 in Nassau and Suffolk. Pick a time, describe the job, then choose a One-Time Visit, a membership from $149/month, or a Full Day.";
 

@@ -50,7 +50,7 @@ export default function CommunicationConsentPage() {
           <span className="font-semibold">&quot;Profixter&quot;</span> and/or{" "}
           <span className="font-semibold">&quot;Mr. Fixter&quot;</span>) (“we”, “us”, “our”).
           <br />
-          Effective Date: <span className="font-semibold">January 9, 2026</span>
+          Effective Date: <span className="font-semibold">January 9, 2026</span> &middot; Last updated: <span className="font-semibold">December 12, 2026</span>
           <br />
           <span className="text-[color:var(--ui-text-3)]">
             These terms explain how we contact you by phone, SMS, email, and automated systems. Please read carefully.
@@ -123,12 +123,11 @@ export default function CommunicationConsentPage() {
                 settings.
               </li>
               <li>
-                <span className="font-semibold">Requesting a Free Visit without an account.</span> The line under the{" "}
-                <span className="font-semibold">&ldquo;Request my Free Visit&rdquo;</span> button reads: &ldquo;By requesting a
-                visit, you agree that ProFixter may call or text you about this visit. Message frequency varies. Msg &amp; data rates
-                may apply. Reply STOP to opt out or HELP for help.&rdquo; There is no checkbox: pressing the button is the agreement.
-                It covers calls and texts about that requested visit only &mdash; that we received the request, its confirmation,
-                reminders, a reschedule or cancellation, and who is coming &mdash; and never marketing or any other visit.
+                <span className="font-semibold">Paying for a visit without an account.</span> The line under the pay button
+                reads: &ldquo;By booking, you agree that ProFixter may call or text you about this visit. Message frequency varies.
+                Msg &amp; data rates may apply. Reply STOP to opt out or HELP for help.&rdquo; There is no checkbox: pressing the
+                button is the agreement. It covers calls and texts about that booked visit only &mdash; its confirmation, reminders,
+                a reschedule or cancellation, and who is coming &mdash; and never marketing or any other visit.
               </li>
               <li>
                 <span className="font-semibold">On a phone call with our staff.</span> If you call us, our staff must ask whether
@@ -143,7 +142,7 @@ export default function CommunicationConsentPage() {
                 the screen where you add or change your mobile number. Either box is unchecked by default, neither is the same box
                 as the service one, and ticking one never ticks another. The box on the mobile-number screen is recorded only after
                 you enter the code that verifies the number. Marketing texts are never offered on the phone sign-up screen, at
-                booking or with a Free Visit request, and telling our staff on a call that you want offers by text does not start
+                booking or with a visit paid for without an account, and telling our staff on a call that you want offers by text does not start
                 them: you confirm it yourself.{" "}
                 <span className="font-semibold">
                   Providing a phone number is never by itself treated as consent to marketing.
@@ -210,8 +209,8 @@ export default function CommunicationConsentPage() {
                 </ul>
                 <p className="mt-3 text-[color:var(--ui-text-2)]">
                   Optional. Offered as the unchecked box &ldquo;Text me about my ProFixter visits&rdquo; when you book, and in your
-                  account settings; given for one visit by pressing &ldquo;Request my Free Visit&rdquo; under the line that says
-                  so; or recorded by our staff when you agree on a phone call. Message frequency varies. Message and data rates
+                  account settings; given for one visit by paying without an account, under the line that says so; or
+                  recorded by our staff when you agree on a phone call. Message frequency varies. Message and data rates
                   may apply. Reply STOP to opt out or HELP for help.
                   One-time sign-in verification codes are separate: they are sent only when you request one, through Twilio
                   Verify, and are not part of this category.
@@ -303,9 +302,9 @@ export default function CommunicationConsentPage() {
                 about my ProFixter visits&rdquo;, just above the final booking button, for service texts.
               </li>
               <li>
-                <span className="font-semibold">The Free Visit request form</span> (no account): no checkbox; the line under the
-                &ldquo;Request my Free Visit&rdquo; button, with links to these SMS Terms and the Privacy Policy. Pressing the
-                button agrees to calls and texts about that one requested visit, and nothing else.
+                <span className="font-semibold">Checkout without an account</span>: no checkbox; the line under the pay button,
+                with links to these SMS Terms and the Privacy Policy. Paying agrees to calls and texts about that one booked
+                visit, and nothing else.
               </li>
               <li>
                 <span className="font-semibold">Account settings</span>: two separate, unchecked boxes, one for service texts and
@@ -344,15 +343,16 @@ export default function CommunicationConsentPage() {
                 — the booking step, your account settings, the mobile-number screen, a phone call recorded by our staff, or the
                 confirmation page — the
                 wording that applied, and, where staff recorded it, the staff member&apos;s name. Service texts and marketing texts
-                are recorded separately. For a Free Visit requested without an account, we keep the exact line shown under the
-                button and the time it was pressed.
+                are recorded separately. For a visit booked without an account, we keep the exact line shown under the button
+                and the time it was pressed, on that visit. Free Visit requests made before the program ended in December 2026
+                keep the line that was shown under their request button in the same way.
               </li>
               <li>
                 Replying <span className="font-semibold">START</span> or <span className="font-semibold">UNSTOP</span> lifts a
                 previous STOP block on your handset, so this number is able to reach you again. It does not grant service SMS
                 consent and it does not grant marketing SMS consent. If you have an account, you must switch the category you want
                 back on yourself in your account settings (or agree again on a call, for texts about your visits), so that our
-                record always reflects a choice you actually made. For a visit requested without an account, texts about that one
+                record always reflects a choice you actually made. For a visit booked without an account, texts about that one
                 visit can resume once the block is lifted.
               </li>
               <li>
