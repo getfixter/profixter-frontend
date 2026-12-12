@@ -100,11 +100,6 @@ export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
   { path: "/handyman-membership", changeFrequency: "monthly", priority: 0.96, updated: CONTENT_RELEASE_DATE },
   /* /membership is not listed: it canonicalises to /membership/plans (2026-11-03). */
   { path: "/book", changeFrequency: "weekly", priority: 0.94, updated: CONTENT_RELEASE_DATE },
-  /*
-   * The free first visit has its own booker and its own canonical, and was
-   * missing from the sitemap entirely.
-   */
-  { path: "/book/free", changeFrequency: "monthly", priority: 0.9, updated: "2026-10-06" },
   { path: "/projects", changeFrequency: "weekly", priority: 0.9, updated: "2026-10-06" },
   /* Proof of work, and the page most likely to answer "are these people any good". */
   { path: "/recent-work", changeFrequency: "weekly", priority: 0.88, updated: CONTENT_RELEASE_DATE },

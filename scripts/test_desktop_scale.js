@@ -114,7 +114,7 @@ const probe = (page, cls) => page.evaluate((c) => {
   }
 
   console.log("\n--- no sideways scroll, nothing off the card ---");
-  const PAGES = ["/", "/book", "/book/free", "/membership", "/membership/plans", "/about", "/projects", "/kitchen-bathroom", "/handyman-membership", "/gift", "/services", "/signup", "/signin"];
+  const PAGES = ["/", "/book", "/book/handyman", "/membership", "/membership/plans", "/about", "/projects", "/kitchen-bathroom", "/handyman-membership", "/gift", "/services", "/signup", "/signin"];
   const VIEWPORTS = [[1024, 768], [1280, 720], [1366, 657], [1536, 730], [1920, 969], [2560, 1271], [1093, 520], [911, 430], [683, 320]];
   for (const url of PAGES) {
     const bad = [];

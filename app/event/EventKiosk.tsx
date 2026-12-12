@@ -4,8 +4,8 @@
  * The public event kiosk: an iPad on a tripod at a Profixter booth.
  *
  * A visitor can do exactly three things here: watch, swipe left/right, and
- * tap "Get My Free Visit" (the Free Visit form, /book/free - no account
- * needed). There are no other controls, no admin panel,
+ * tap "Book a Handyman" (/book/handyman - no account needed to start; the
+ * Free Visit it used to open was retired in 2026-12). There are no other controls, no admin panel,
  * no keyboard shortcuts, no links, and the photos themselves are not
  * clickable, draggable or long-pressable. Photo management stays in
  * /admin/event-display/review, behind the admin API.
@@ -21,7 +21,7 @@
  * continuous space rather than a sequence of slides.
  *
  * The call to action signs out whatever session this browser holds, using
- * the site's own logout, before opening the Free Visit form. The iPad may have
+ * the site's own logout, before opening Book a Handyman. The iPad may have
  * been set up while signed in as an admin, and a visitor must never book, or
  * see anything, inside that session.
  *
@@ -50,7 +50,7 @@ import { compose, geometry, type Card } from "./spatial";
 import "./event-kiosk.css";
 
 const LOGO = "/images/profixter-logo.webp";
-const CTA_PATH = "/book/free?source=event";
+const CTA_PATH = "/book/handyman?source=event";
 const REFRESH_MS = 30 * 60 * 1000;
 const REFRESH_WHEN_EMPTY_MS = 60 * 1000;
 const RELOAD_AFTER_MS = 4 * 60 * 60 * 1000;
@@ -443,7 +443,7 @@ export default function EventKiosk() {
   const { logout, isLoading: authLoading } = useAuth();
   const [ctaPending, setCtaPending] = useState(false);
 
-  const startFreeVisit = useCallback(() => {
+  const startBooking = useCallback(() => {
     setCtaPending(true);
     setLeaving(true);
   }, []);
@@ -518,10 +518,10 @@ export default function EventKiosk() {
           className="ed-cta"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
-          onClick={startFreeVisit}
+          onClick={startBooking}
           disabled={leaving}
         >
-          <span>{leaving ? "One moment…" : "Get My Free Visit"}</span>
+          <span>{leaving ? "One moment…" : "Book a Handyman"}</span>
           {!leaving && (
             <svg width="26" height="20" viewBox="0 0 19 14" aria-hidden="true">
               <path
@@ -535,7 +535,7 @@ export default function EventKiosk() {
             </svg>
           )}
         </button>
-        <div className="ed-cta-sub">We visit your home and go over your to-do list &middot; No card required</div>
+        <div className="ed-cta-sub">Tell us what needs doing &middot; Pick a time</div>
       </div>
     </div>
   );

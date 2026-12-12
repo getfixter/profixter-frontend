@@ -121,10 +121,6 @@ const faqs = [
     a: "Yes. Bathrooms, kitchens, roofing, siding and multi-day work start with a project estimate rather than a membership visit, handled by the same local company.",
   },
   {
-    q: "What is the Free Visit?",
-    a: "A free in-person visit: a Profixter team member goes over your to-do list, explains what we handle and which tasks suit a membership, and answers your questions. Repairs and labor aren't part of the Free Visit. No account needed.",
-  },
-  {
     q: "Do you repair appliances?",
     a: "No. For an appliance, use the manufacturer, the warranty provider, or an appliance repair specialist.",
   },
@@ -311,7 +307,7 @@ export default function AboutPage() {
         <section className="ui-section ui-section--tight ui-section--soft" aria-labelledby="about-close">
           <div className="ui-container text-center">
             <h2 id="about-close" className="ui-h2">Start with whatever&rsquo;s been waiting longest.</h2>
-            <p className="ui-lede mx-auto">Let&rsquo;s take a look at your to-do list. The visit is free, no account needed.</p>
+            <p className="ui-lede mx-auto">Tell us what needs doing and pick a time. We&rsquo;ll take it from there.</p>
             {/*
               An explicit Get Started, not MembershipCtaLink: that component
               picks its own label (See plans, for visitors) and would silently

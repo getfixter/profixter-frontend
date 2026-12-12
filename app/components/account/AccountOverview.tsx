@@ -12,8 +12,7 @@
  * verified phone number. So the first screen is a short list of real ways in,
  * not a dashboard of empty states:
  *
- *   Not a member   the free first visit (only when it is on offer, below),
- *                  then Membership, One-Time Visit and Full Day as one list,
+ *   Not a member   Book a handyman: Membership, One-Time Visit and Full Day as one list,
  *                  each with the one fact that decides it.
  *   Member         their plan and its benefits with Book a visit as the one
  *                  primary action, the next visit, and four quick actions
@@ -30,16 +29,11 @@
  * and the upgrade prompt read. Prices are the same figures the homepage and
  * the header menu quote (lib/business.ts, PLAN_DETAILS). Membership state
  * comes from the subscriptions endpoint, with the per-address coverage map as
- * the fallback. The next visit, the booking allowance and free-first-visit
- * eligibility all come from /bookings/next — never guessed from "they have no
- * subscription".
+ * the fallback. The next visit and the booking allowance come from
+ * /bookings/next — never guessed from "they have no subscription".
  *
- * FREE VISIT WITHOUT A HOME. /bookings/next is per property, so an account
- * with no home cannot be asked. Such an account has never booked anything
- * (every booking is made against a home) and, when it also has no
- * subscription history, the free visit is offered: /book/free then asks for
- * the home and checks it with the server before anything is booked, and says
- * plainly if it is not available. A lapsed member never sees it.
+ * NO FREE VISIT. The Free Visit program was retired (2026-12): a non-member
+ * is offered Book a Handyman and the plans, with or without a home on file.
  *
  * EVERY ACTION HERE GOES SOMEWHERE REAL. No dead buttons: each one is an
  * existing route or an existing API call, and the two that depend on Stripe
@@ -266,15 +260,6 @@ export default function AccountOverview({
       ["canceled", "cancelled", "expired"].includes(String(s.status || "").toLowerCase())
     );
 
-  /*
-   * The free first visit, ONLY when the server says this property is
-   * genuinely eligible - or, for an account with no home yet, when nothing
-   * on the account rules it out (see the header). Never inferred from "not a
-   * member" alone.
-   */
-  const freeVisitForHome = Boolean(next?.freeFirstVisitAvailable) && next?.introVisitServiceable !== false;
-  const freeVisitBeforeHome = !addresses.length && !covered && subscriptions.length === 0;
-  const freeVisit = !covered && (address ? freeVisitForHome : freeVisitBeforeHome);
   const outsideArea = Boolean(address) && !covered && next?.introVisitServiceable === false;
 
   /*
@@ -472,24 +457,6 @@ export default function AccountOverview({
         ) : (
           <>
             {/* ───────────── Not a member: the ways in, plainly ───────────── */}
-            {freeVisit ? (
-              <section className="acct-card acct-offer" aria-labelledby="acct-free" data-acct-state="free-visit">
-                <div className="min-w-0">
-                  <p className="ui-eyebrow ui-eyebrow--accent">Free Visit</p>
-                  <h2 id="acct-free" className="acct-card__title mt-1">
-                    Let&rsquo;s take a look at your to-do list.
-                  </h2>
-                  <p className="acct-card__text">
-                    We&rsquo;ll visit your home, go over your list and help you find the right Profixter service. Free, no card needed.
-                    {!address ? " We'll check your address when you book." : ""}
-                  </p>
-                </div>
-                <Link href={BOOKING_LINKS.freeVisit.href} className={buttonClass({ variant: "accent" })}>
-                  Book your free visit
-                </Link>
-              </section>
-            ) : null}
-
             {paymentAttention ? (
               <section className="acct-card" aria-labelledby="acct-attention" data-acct-state="payment-attention">
                 <h2 id="acct-attention" className="acct-card__title">
@@ -531,7 +498,7 @@ export default function AccountOverview({
 
             <section className="acct-card" aria-labelledby="acct-plan" data-acct-state="customer">
               <h2 id="acct-plan" className="acct-card__title">
-                {freeVisit ? "Or book a handyman" : "Book a handyman"}
+                Book a handyman
               </h2>
               <p className="acct-card__text">
                 Pick a time, tell us the job, then choose One-Time Visit (${ONE_TIME_FALLBACK.priceDollars}), a membership (from $

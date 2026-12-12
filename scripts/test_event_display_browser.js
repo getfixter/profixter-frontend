@@ -240,7 +240,7 @@ const hasPanel = (s) => s.buttons.some((b) => /pause|play|shuffle|refresh|fullsc
       const { context, page, state } = await open(browser, { token: null, photos, device: ipad });
       await run(page, 1500);
       let s = await snapshot(page);
-      check("opens on the brand moment, with the call to action", s.top === "brand" && s.ctaText === "Get My Free Visit", `${s.top} / ${s.ctaText}`);
+      check("opens on the brand moment, with the call to action", s.top === "brand" && s.ctaText === "Book a Handyman", `${s.top} / ${s.ctaText}`);
       await shot(page, "portrait-brand");
       await run(page, 9000);
       s = await snapshot(page);
@@ -249,7 +249,7 @@ const hasPanel = (s) => s.buttons.some((b) => /pause|play|shuffle|refresh|fullsc
       check("sends no Authorization header to the public feed", state.authHeadersOnFeed === 0);
       check("every image comes from our API, never a storage URL", s.srcs.every((u) => u.startsWith(IMG)), s.srcs.join(" "));
       check("there are no links on the page", s.links.length === 0, s.links.join(","));
-      check("the only button is the call to action", s.buttons.length === 1 && s.buttons[0] === "Get My Free Visit", s.buttons.join(" | "));
+      check("the only button is the call to action", s.buttons.length === 1 && s.buttons[0] === "Book a Handyman", s.buttons.join(" | "));
       check("no admin wording anywhere", !s.anyAdminText);
       check("text cannot be selected; browser gestures are off", s.selectable === "none" && s.touchAction === "none", `${s.selectable} ${s.touchAction}`);
       check("photos are not clickable or draggable", s.imgPointer && !s.imgDraggable);
@@ -450,7 +450,7 @@ const hasPanel = (s) => s.buttons.some((b) => /pause|play|shuffle|refresh|fullsc
       // Tap during a transition: swipe, then tap straight away.
       await swipe(page, 640, 260);
       await page.locator(".ed-cta").click();
-      await page.waitForURL(/\/book\/free/, { timeout: 15000 });
+      await page.waitForURL(/\/book\/handyman/, { timeout: 15000 });
       await page.waitForTimeout(3000);
       const after = await snapshot(page);
       const leftovers = await page.evaluate(() => ({
@@ -459,20 +459,20 @@ const hasPanel = (s) => s.buttons.some((b) => /pause|play|shuffle|refresh|fullsc
         remembered: localStorage.getItem("rememberedEmail"),
         handyman: localStorage.getItem("pf_handyman_draft"),
       }));
-      const onForm = await page.evaluate(() => location.pathname === "/book/free" && !!document.querySelector("[data-free-visit-form] input"));
-      check(`${who}: lands on /book/free?source=event (no registration)`, after.path === "/book/free?source=event", after.path);
+      const onForm = await page.evaluate(() => location.pathname === "/book/handyman" && !!document.querySelector("[data-handyman-booker]") && !document.querySelector("[data-free-visit-form]"));
+      check(`${who}: lands on /book/handyman?source=event (no registration, no Free Visit)`, after.path === "/book/handyman?source=event", after.path);
       check(`${who}: signed out (no token, no cached user)`, !after.token && !after.cachedUser);
-      check(`${who}: the Free Visit form shows, no account asked for`, onForm);
-      check(`${who}: the previous visitor's plan, promo, remembered email and handyman draft are gone`, !leftovers.plan && !leftovers.promo && !leftovers.remembered && !leftovers.handyman, JSON.stringify(leftovers));
+      check(`${who}: Book a Handyman shows (no Free Visit form), no account asked for first`, onForm);
+      check(`${who}: the previous visitor's plan, promo, remembered email and handyman details are gone (Book a Handyman may start its own empty draft)`, !leftovers.plan && !leftovers.promo && !leftovers.remembered && !/previous visitor|Jane|5165550100/.test(leftovers.handyman || ""), JSON.stringify(leftovers));
       check(`${who}: this tab is marked as a kiosk session`, after.kiosk === "1");
       check(`${who}: no admin API was called`, state.adminCalls === 0, String(state.adminCalls));
       if (who === "admin") {
-        await shot(page, "free-visit-with-back-to-event");
+        await shot(page, "handyman-with-back-to-event");
         const back = page.getByRole("button", { name: "Back to event" });
-        check("the Free Visit form in a kiosk tab offers 'Back to event'", (await back.count()) === 1);
+        check("Book a Handyman in a kiosk tab offers 'Back to event'", (await back.count()) === 1);
         await back.click();
         await page.getByRole("button", { name: "Keep going" }).click();
-        check("'Keep going' stays on the form", /\/book\/free/.test(page.url()));
+        check("'Keep going' stays on the form", /\/book\/handyman/.test(page.url()));
         // Pretend the visitor has registered: a session exists again.
         await page.evaluate(() => localStorage.setItem("token", "customer-token"));
         await back.click();

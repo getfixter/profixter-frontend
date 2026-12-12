@@ -33,6 +33,9 @@
 const { chromium } = require("playwright");
 
 const BASE = process.argv[2] || "http://localhost:3000";
+/* The API host the build calls (MOCK_API_HOST=localhost:5080 for a local stack); always answered here, never reached. */
+const MOCK_API_HOST = (process.env.MOCK_API_HOST || "localhost:5001").replace(/[.]/g, "\\.");
+const MOCK_API_RE = new RegExp(`(${MOCK_API_HOST}|localhost:5001|api\\.profixter\\.com)/`);
 const SHOTS = process.env.PF_SHOTS || "";
 const WIDTHS = [320, 360, 375, 390, 430, 768, 1024, 1280, 1440, 1920];
 
@@ -54,7 +57,7 @@ async function open(browser, width, height, path = "/signup", { me = CUSTOMER, c
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: width < 700, hasTouch: width < 700 });
   let signedIn = false;
   // Both API hosts: a build made for production must never reach it from a test.
-  await ctx.route(/(localhost:5001|api\.profixter\.com)\//, (route) => {
+  await ctx.route(MOCK_API_RE, (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,PUT,PATCH,OPTIONS" };
@@ -225,11 +228,10 @@ async function layout(page, primary) {
   }
 
   {
-    // The free first visit, said once, quietly, on the sign-up screen only.
+    // The Free Visit was retired (2026-12): the sign-up screen no longer mentions it.
     const { ctx, page } = await open(browser, 390, 844);
     const t = await page.evaluate(() => document.body.innerText);
-    // Customer Experience 4.0 (d8e15b9): the Free Visit is a to-do-list visit, so the line no longer says "First visit free".
-    check("sign up mentions the free visit once", (t.match(/Free visit available/g) || []).length === 1 && !/First visit free/.test(t), "");
+    check("sign up does not offer a free visit", !/free visit/i.test(t) && !/First visit free/i.test(t), "");
     await ctx.close();
   }
 

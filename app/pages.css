@@ -697,7 +697,7 @@
   color: var(--ui-text-3);
 }
 
-/* Under the box: loyalty and the free visit, as two quiet lines. */
+/* Under the box: loyalty and Book a Handyman, as two quiet lines. */
 :root[data-surface="site"] .plan-after {
   max-width: 560px;
   margin-top: 16px;

@@ -52,7 +52,6 @@ import {
 } from "@/app/components/auth/AuthSteps";
 import type { AppleCredential } from "@/app/components/auth/AppleAuth";
 import { useCompleteSignIn, type AuthMethod } from "@/app/components/auth/useCompleteSignIn";
-import { hasBookableDraft, loadDraft } from "@/lib/booking-draft";
 import { loadHandymanDraft } from "@/lib/handyman-draft";
 import { loadJoinDraft } from "@/lib/join-draft";
 import { afterLayout, revealFirstError } from "@/lib/form-guide";
@@ -82,7 +81,7 @@ import { afterLayout, revealFirstError } from "@/lib/form-guide";
  */
 type Screen = "methods" | "phone" | "code" | "email" | "link" | "password" | "choose";
 
-type Carry = { kind: "free-visit"; when: string } | { kind: "plan"; label: string } | null;
+type Carry = { kind: "plan"; label: string } | null;
 
 /** The label, kept for assistive technology and not drawn: the heading is the label. */
 function FieldLabel({ htmlFor, children }: { htmlFor: string; children: ReactNode }) {
@@ -136,22 +135,10 @@ export default function SignUpPage() {
     const next = safeReturnPath(params.get("next")) || "";
     let nextCarry: Carry = null;
     let welcomePhone = "";
-    if (next.startsWith("/book/free")) {
-      const draft = loadDraft();
-      if (hasBookableDraft(draft)) {
-        const [y, m, d] = draft.requestedDate.split("-").map(Number);
-        const day = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
-          weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
-        });
-        const [hh, mm] = draft.requestedTime.split(":").map(Number);
-        const time = `${hh % 12 === 0 ? 12 : hh % 12}:${String(mm).padStart(2, "0")} ${hh >= 12 ? "PM" : "AM"}`;
-        nextCarry = { kind: "free-visit", when: `${day} · ${time}` };
-      }
-    } else if (next.startsWith("/book/handyman")) {
+    if (next.startsWith("/book/handyman")) {
       /*
        * Book a Handyman with a membership chosen (a plan button sends them
-       * there): the plan they picked, so the page is plainly about that, not
-       * a free visit.
+       * there): the plan they picked, so the page is plainly about that.
        */
       const handyman = loadHandymanDraft();
       if (handyman?.choice === "membership" && handyman.plan) {
@@ -585,7 +572,7 @@ export default function SignUpPage() {
     switch (screen) {
       case "methods":
         if (mode === "signin") return "Welcome back";
-        return carry?.kind === "free-visit" ? "Almost done. Create your account to book." : "Create your account";
+        return "Create your account";
       case "phone":
         return "What's your mobile number?";
       case "code":
@@ -639,15 +626,7 @@ export default function SignUpPage() {
       <AuthScreen altLabel={mode === "signin" ? "Create account" : "Log In"} altHref={altHref}>
         {carry && screen === "methods" ? (
           <p className="auth-carry" data-signup-carry={carry.kind}>
-            {carry.kind === "free-visit" ? (
-              <>
-                <b>Free visit</b> {carry.when}
-              </>
-            ) : (
-              <>
-                <b>Your plan</b> {carry.label}
-              </>
-            )}
+            <b>Your plan</b> {carry.label}
           </p>
         ) : null}
 
@@ -841,15 +820,6 @@ export default function SignUpPage() {
           </p>
         ) : null}
 
-        {/*
-          Only on the way to the Free Visit itself (2026-12: the Free Visit left the
-          homepage and the primary signup path; /book/free still works for its links).
-        */}
-        {screen === "methods" && carry?.kind !== "plan" && mode === "signup" && returnTo.startsWith("/book/free") ? (
-          <p className="auth-reassure">
-            <b>Free visit available.</b> No card required.
-          </p>
-        ) : null}
       </AuthScreen>
     </RoleEntryGate>
   );

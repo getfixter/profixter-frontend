@@ -2,7 +2,7 @@ import Link from "next/link";
 import Header from "@/app/components/sections/Header";
 import Footer from "@/app/components/sections/Footer";
 import MembershipCtaLink from "@/app/components/membership/MembershipCtaLink";
-import { FREE_VISIT_CTA, ONE_TIME_CTA, type CtaLink, type SeoPageContent, type ServiceAreaContent } from "@/lib/seo-content";
+import { HANDYMAN_CTA, ONE_TIME_CTA, type CtaLink, type SeoPageContent, type ServiceAreaContent } from "@/lib/seo-content";
 import { breadcrumbJsonLd } from "@/lib/breadcrumbs";
 
 type LinkItem = {
@@ -45,10 +45,10 @@ function SmartCtaLink({
   );
 }
 
-/** The free first visit wears the accent (its one job in the system); any other lead CTA is navy. */
+/** Book a Handyman wears the accent (its one job in the system); any other lead CTA is navy. */
 function ctaClass(cta: CtaLink, lead: boolean) {
   if (!lead) return "ui-btn ui-btn--secondary";
-  return cta.href === "/book/free" ? "ui-btn ui-btn--accent" : "ui-btn ui-btn--primary";
+  return cta.href === HANDYMAN_CTA.href ? "ui-btn ui-btn--accent" : "ui-btn ui-btn--primary";
 }
 
 export function SeoPageShell({ children }: { children: React.ReactNode }) {
@@ -170,15 +170,15 @@ export function CardGrid({
 export function ConversionBand({
   title = "Choose the right Profixter path.",
   description = "Membership is best for ongoing home care. One-Time Visit is best for one small task. Renovation Estimate is best for larger work.",
-  freeVisitFirst = false,
+  handymanFirst = false,
 }: {
   title?: string;
   description?: string;
-  /** Handyman and town pages: lead with the free first visit, the step a new visitor can take. */
-  freeVisitFirst?: boolean;
+  /** Handyman and town pages: lead with Book a Handyman, the step a new visitor can take. */
+  handymanFirst?: boolean;
 }) {
   const links: CtaLink[] = [
-    ...(freeVisitFirst ? [FREE_VISIT_CTA] : []),
+    ...(handymanFirst ? [HANDYMAN_CTA] : []),
     { label: "Become a Member", href: "/membership/plans" },
     ONE_TIME_CTA,
     { label: "Request Renovation Estimate", href: "/projects#estimate" },
@@ -230,7 +230,7 @@ export function DetailPage({
       ? [
           {
             title: "Best first step",
-            body: "New to Profixter? Start with a free visit: we'll go over your to-do list and help you find the right service (repairs and labor aren't part of the Free Visit). To get work done, book a $99 One-Time Visit when the task is specific, small, and on the approved service list.",
+            body: "New to Profixter? Book a Handyman: tell us what needs doing and pick a time. Choose a $99 One-Time Visit when the task is specific, small, and on the approved service list.",
           },
           {
             title: "Better long-term answer",
@@ -410,7 +410,7 @@ export function DetailPage({
           />
         ) : null}
 
-        <ConversionBand freeVisitFirst={type === "service"} />
+        <ConversionBand handymanFirst={type === "service"} />
       </main>
     </SeoPageShell>
   );
@@ -434,13 +434,13 @@ export function LocationDetailPage({
   lowestPlanPrice: number;
   dataAsOf: string;
 }) {
-  /* The Free Visit leads: it is the step a new visitor can take today. */
+  /* Book a Handyman leads: it is the step a new visitor can take today. */
   const paths: { title: string; body: string; href: string; label: string }[] = [
     {
       title: "New to Profixter",
-      body: "A free visit in Nassau and Suffolk: we go over your to-do list and help you find the right service. No labor included.",
-      href: "/book/free",
-      label: "Book a free visit",
+      body: `Book a Handyman in Nassau and Suffolk: tell us what needs doing, pick a time, then choose a $${oneTimePrice} One-Time Visit or a membership.`,
+      href: HANDYMAN_CTA.href,
+      label: HANDYMAN_CTA.label,
     },
     {
       title: "One small job",
@@ -583,8 +583,8 @@ export function LocationDetailPage({
 
         <ConversionBand
           title={`Start with the right Profixter path in ${area.name}.`}
-          description="New here: start with a free visit to go over your to-do list. One small job: a One-Time Visit. A running list: a membership. Larger work: a project estimate."
-          freeVisitFirst
+          description="New here: book a handyman and tell us what needs doing. One small job: a One-Time Visit. A running list: a membership. Larger work: a project estimate."
+          handymanFirst
         />
       </main>
     </SeoPageShell>

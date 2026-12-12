@@ -243,7 +243,7 @@ const dl = (page) => page.evaluate(() => window.__dl || []);
   }
 
   /* ---------------- no stray conversions anywhere ---------------- */
-  for (const path of ["/", "/about", "/membership/plans", "/book", "/book/free", "/signup"]) {
+  for (const path of ["/", "/about", "/membership/plans", "/book", "/book/handyman", "/signup"]) {
     const { ctx, page } = await open(browser, path);
     const fbq = await calls(page);
     const conversions = fbq.filter(

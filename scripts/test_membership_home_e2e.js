@@ -386,8 +386,8 @@ async function runRecovery(browser, db) {
   const plans = await fetch(`${BASE}/membership/plans`);
   const plansHtml = await plans.text();
   check("/membership/plans works and is its own canonical page again (2026-12)", plans.status === 200 && /rel="canonical" href="https:\/\/www\.profixter\.com\/membership\/plans"/.test(plansHtml));
-  const free = await fetch(`${BASE}/book/free?source=event`);
-  check("/book/free still works for the links that point to it", free.status === 200);
+  const free = await head("/book/free?source=event");
+  check("/book/free (Free Visit retired) redirects to Book a Handyman", free.status >= 300 && free.status < 400 && /\/book\/handyman$/.test(free.location), JSON.stringify(free));
   const join = await (await fetch(`${BASE}/join`)).text();
   check("/join is not indexed", /<meta name="robots" content="noindex, follow"/.test(join));
   const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();

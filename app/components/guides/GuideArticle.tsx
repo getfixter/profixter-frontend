@@ -53,12 +53,6 @@ function OffersBlock({ oneTime, fullDay }: { oneTime: OneTimeOffer; fullDay: Ful
   const lowest = Math.min(...plans.map((plan) => plan.price));
   const rows = [
     {
-      name: "Free Visit",
-      price: "Free",
-      body: "A free in-person visit in Nassau and Suffolk to go over your to-do list and find the right service. No labor included.",
-      href: "/book/free",
-    },
-    {
       name: "One-Time Visit",
       price: `$${oneTime.priceDollars}`,
       body: `Up to ${oneTime.minutes} minutes for one small job from a set list. No membership.`,
@@ -399,7 +393,7 @@ export default async function GuideArticle({ guide }: { guide: Guide }) {
 
         <ConversionBand
           title="When you are ready, pick the way that fits."
-          description="One small job: a One-Time Visit. A running list: a membership. Not sure yet: start with a free visit to go over your to-do list."
+          description="One small job: a One-Time Visit. A running list: a membership. A longer list in one go: a Full Day."
         />
       </main>
     </SeoPageShell>

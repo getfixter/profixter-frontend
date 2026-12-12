@@ -6,7 +6,7 @@
  *
  *   node scripts/test_cx5_ui.js [baseUrl] [screenshotDir]
  *
- * - After a paid membership, "See my visits" opens Book's visit list
+ * - After a paid membership, "See my visits" opens My Account (its visit list)
  *   (/book#your-visits), waits honestly while the server is still booking,
  *   and never posts a booking or opens a checkout.
  * - The Membership teaser shows the exact first-month price with the regular
@@ -202,15 +202,14 @@ async function inView(page, selector) {
     const done = page.locator("[data-handyman-done]");
     await done.waitFor({ timeout: 15000 });
     const link = done.locator("[data-see-visits='ready']");
-    check(`${tag}: See my visits opens Book's visit list, not Account`, (await link.getAttribute("href")) === "/book#your-visits", await link.getAttribute("href"));
+    // Mobile redesign (2026-12): My Account lists the visits first, so "See my visits" opens it.
+    check(`${tag}: See my visits opens My Account, where the visits are listed`, (await link.getAttribute("href")) === "/account", await link.getAttribute("href"));
     await shot(page, `cx5-${tag}-done`);
     await link.click();
-    await page.waitForURL(/\/book#your-visits$/, { timeout: 15000 });
-    await page.locator("#your-visits").waitFor({ timeout: 15000 });
-    await page.waitForTimeout(1200);
-    const top = await page.evaluate(() => document.getElementById("your-visits")?.getBoundingClientRect().top ?? 9999);
-    check(`${tag}: it lands on the visit list`, top < 200 && top > -50, `top=${Math.round(top)}`);
-    check(`${tag}: the saved visit is listed`, /55554444|Replace an existing faucet/.test(await page.locator("#your-visits").innerText()));
+    await page.waitForURL(/\/account/, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    check(`${tag}: it lands on My Account with the visits`, /Your visits/.test(await page.locator("main").innerText().catch(() => "")));
+    check(`${tag}: the saved visit is listed`, /55554444|Replace an existing faucet/.test(await page.locator("main").innerText().catch(() => "")));
     check(`${tag}: no booking posted, no checkout opened`, state.bookingPosts.length === 0 && state.checkouts.length === 0, JSON.stringify({ b: state.bookingPosts.length, c: state.checkouts.length }));
     check(`${tag}: no page errors`, errors.length === 0, errors.join(" | "));
     await shot(page, `cx5-${tag}-visits`);
@@ -228,7 +227,7 @@ async function inView(page, selector) {
     const waiting = done.locator("[data-see-visits='waiting']");
     check("pending: the button waits and cannot be pressed", (await waiting.count()) === 1 && (await waiting.isDisabled()), await done.innerText());
     await done.locator("[data-see-visits='ready']").waitFor({ timeout: 20000 });
-    check("pending: once booked, the normal confirmation and the link", /review it and confirm/i.test(await done.innerText()) && (await done.locator("[data-see-visits='ready']").getAttribute("href")) === "/book#your-visits");
+    check("pending: once booked, the normal confirmation and the link", /review it and confirm/i.test(await done.innerText()) && (await done.locator("[data-see-visits='ready']").getAttribute("href")) === "/account");
     check("pending: only read-only checks, nothing booked or paid", state.bookingPosts.length === 0 && state.checkouts.length === 0 && state.unexpected.filter((x) => !/fulfill/.test(x)).length === 0, JSON.stringify(state.unexpected));
     await ctx.close();
   }
@@ -246,18 +245,23 @@ async function inView(page, selector) {
     const t = await teaser.innerText();
     check("offer: $119.20 first month, exact cents", /\$119\.20/.test(t) && /first month/.test(t), t.replace(/\s+/g, " "));
     check("offer: $149 struck through", (await teaser.locator("s.wo-was").innerText()) === "$149");
-    check("offer: says it is the first monthly payment only, then $149/mo", /first monthly payment only; then \$149\/mo/.test(t));
-    check("offer: the banner says First Payment when the server prices annual too", /20% Off Your First Payment/.test(await page.locator("[data-welcome-offer]").innerText()));
     await shot(page, "cx5-offer-on");
     await teaser.click();
+    // Mobile redesign: the compact service card shows the struck price; the plan step spells out the terms and the banner.
+    await page.locator("[data-welcome-offer]").waitFor({ timeout: 10000 });
+    const planStep = await page.locator("[data-handyman-booker]").innerText();
+    check("offer: the plan step says it is the first month only, then $149/month", /first month, then \$149\/month/.test(planStep), planStep.replace(/\s+/g, " ").slice(0, 400));
+    check("offer: the banner says First Payment when the server prices annual too", /20% Off Your First Payment/.test(await page.locator("[data-welcome-offer]").innerText()));
+    const basic = page.locator("[data-plan='basic']");
     await page.locator("[data-cycle='annual']").click();
-    const ta = await teaser.innerText();
-    check("offer, annual: the server's first-year price for annual (server offers annual)", /\$1,192/.test(ta) && (await teaser.locator("s.wo-was").innerText()) === "$1,490", ta.replace(/\s+/g, " "));
+    const ta = await basic.innerText();
+    check("offer, annual: the server's first-year price for annual (server offers annual)", /\$1,192/.test(ta) && (await basic.locator("s.wo-was").innerText()) === "$1,490", ta.replace(/\s+/g, " "));
     await page.locator("[data-cycle='monthly']").click();
-    await page.locator("[data-membership-teaser='regular']").waitFor({ timeout: 20000 });
-    const after = await teaser.innerText();
-    check("expired: regular price back, no reload, nothing struck through", /from \$149\/mo/.test(after) && (await teaser.locator("s").count()) === 0 && !/off 1st/.test(after), after.replace(/\s+/g, " "));
-    check("expired: checkout button shows no discount", !/119\.20/.test(await page.locator("[data-action='book-handyman']").innerText()));
+    // The offer runs out (14 s here): prices go back without a reload.
+    await page.waitForFunction(() => !document.querySelector("[data-plan='basic'] [data-plan-offer]"), null, { timeout: 25000 }).catch(() => {});
+    const after = await basic.innerText();
+    check("expired: regular price back, no reload, nothing struck through", /\$149\/mo/.test(after) && (await basic.locator("s").count()) === 0, after.replace(/\s+/g, " "));
+    check("expired: the terms show no discount", !/119\.20/.test(await page.locator("[data-plan-terms]").innerText()));
     check("offer: no page errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
@@ -277,7 +281,8 @@ async function inView(page, selector) {
     const draft = returning({ firstVisitDraftId: "", choice: "membership", cycle: "annual", holdToken: "", holdFor: "", holdExpiresAt: "" });
     const { ctx, page } = await open(browser, { me: customer(), draft, offer });
     await page.goto(`${BASE}/book/handyman`, { waitUntil: "networkidle" });
-    await page.locator("[data-option='membership']").waitFor({ timeout: 15000 });
+    // A draft that already chose Membership reopens on the plan step (mobile redesign).
+    await page.locator("[data-option='membership'], [data-plan='basic']").first().waitFor({ timeout: 15000 });
     await page.waitForTimeout(800);
     check("monthly-only offer: the banner says First Month", /20% Off Your First Month/.test(await page.locator("[data-welcome-offer]").innerText().catch(() => "")));
     check("monthly-only offer on annual: no discount shown", (await page.locator("[data-membership-teaser='offer']").count()) === 0 && !/1,192/.test(await page.locator("[data-handyman-booker]").innerText()));
@@ -415,29 +420,20 @@ async function inView(page, selector) {
     const tag = `${w}px${motion === "reduce" ? " reduced motion" : ""}`;
     const { ctx, page } = await open(browser, { width: w, height: h, me: customer(), reducedMotion: motion });
     await page.goto(`${BASE}/book/handyman`, { waitUntil: "networkidle" });
-    await page.locator("[data-action='to-step-2']").waitFor({ timeout: 15000 });
-    await page.locator("[data-action='to-step-2']").scrollIntoViewIfNeeded();
-    await page.locator("[data-action='to-step-2']").click();
+    await page.locator("[data-action='continue-booking']").waitFor({ timeout: 15000 });
+    await page.locator("[data-action='continue-booking']").scrollIntoViewIfNeeded();
+    await page.locator("[data-action='continue-booking']").click();
     await page.waitForTimeout(motion === "reduce" ? 300 : 900);
     check(`${tag}: Book a Handyman - the empty job field is focused and in view`, (await page.evaluate(() => document.activeElement?.id)) === "bk-task" && (await inView(page, "#bk-task")));
-    check(`${tag}: with a short error`, /Tell us in a few words/.test(await page.locator("[data-handyman-booker]").innerText()));
+    check(`${tag}: with a short error`, /Tell us what needs doing/.test(await page.locator("[data-handyman-booker]").innerText()));
     await ctx.close();
   }
   {
+    // The Free Visit was retired (2026-12): /book/free lands on Book a Handyman, with no Free Visit form.
     const { ctx, page } = await open(browser, { width: 390, height: 700 });
     await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
-    const submit = page.locator("button:has-text('Review'), button:has-text('Request')").first();
-    await submit.waitFor({ timeout: 15000 });
-    await submit.scrollIntoViewIfNeeded();
-    await submit.click();
-    await page.waitForTimeout(900);
-    const active = await page.evaluate(() => (document.activeElement && (document.activeElement.getAttribute("name") || document.activeElement.id)) || "");
-    check("Free Visit: the first missing field is focused and in view", Boolean(active) && (await page.evaluate(() => {
-      const el = document.activeElement;
-      if (!el || el === document.body) return false;
-      const r = el.getBoundingClientRect();
-      return r.top >= 0 && r.bottom <= window.innerHeight;
-    })), active);
+    await page.locator("[data-handyman-booker]").waitFor({ timeout: 15000 });
+    check("/book/free redirects to Book a Handyman, no Free Visit form", new URL(page.url()).pathname === "/book/handyman" && (await page.locator("[data-free-visit-form]").count()) === 0, page.url());
     await ctx.close();
   }
   {
@@ -457,8 +453,8 @@ async function inView(page, selector) {
   for (const [w, h] of [[360, 740], [390, 844], [430, 932]]) {
     const tag = `${w}px`;
     const { ctx, page } = await open(browser, { width: w, height: h, me: customer() });
-    await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
-    const field = page.locator("input[name='email']").first();
+    await page.goto(`${BASE}/book/handyman`, { waitUntil: "networkidle" });
+    const field = page.locator("#bk-task").first();
     await field.waitFor({ timeout: 15000 });
     await field.scrollIntoViewIfNeeded();
     await field.tap();
@@ -470,7 +466,7 @@ async function inView(page, selector) {
     // Android's keyboard: the page shrinks (interactive-widget=resizes-content).
     await page.setViewportSize({ width: w, height: Math.round(h * 0.55) });
     await page.waitForTimeout(400);
-    check(`${tag}: the focused field stays above the keyboard`, await inView(page, "input[name='email']:focus"));
+    check(`${tag}: the focused field stays above the keyboard`, await inView(page, "#bk-task:focus"));
     await page.setViewportSize({ width: w, height: h });
     await page.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
     await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());

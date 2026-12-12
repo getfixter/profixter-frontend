@@ -292,8 +292,8 @@ export default function WhatWeDo({ variant = "home", cta = true }: { variant?: V
                 <Link href="/book/handyman" className="wwd-cta__link">
                   Book a Handyman
                 </Link>
-                <Link href="/book/free" className="wwd-cta__link wwd-cta__link--quiet">
-                  Free Visit
+                <Link href="/membership/plans" className="wwd-cta__link wwd-cta__link--quiet">
+                  See plans
                 </Link>
               </div>
             ) : null}

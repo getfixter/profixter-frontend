@@ -65,7 +65,7 @@ export const guide: Guide = {
       t: "callout",
       tone: "profixter",
       title: "For new Long Island homeowners",
-      text: "In Nassau and Suffolk, you can start with a **free visit**: a Profixter team member walks through your punch list with you and helps you find the right service (repairs and labor aren't part of it). Real estate agents and family can also [give a membership as a gift](/gift): a set number of months, paid once, nothing renews.",
+      text: "In Nassau and Suffolk, you can start small: [book a handyman](/book/handyman) for one job from your punch list with a One-Time Visit, and decide on a membership later. Real estate agents and family can also [give a membership as a gift](/gift): a set number of months, paid once, nothing renews.",
     },
     { t: "component", name: "offers" },
   ],

@@ -10,11 +10,8 @@
  * NETWORK JAIL: every request to a host outside the local stack is aborted;
  * any host not explicitly stubbed (maps, tags, pixels) fails the run.
  *
- * - Free Visit (/book/free): only name, phone, email, address, day and time
- *   are required; the sheet says labor isn't included; Confirm submits once
- *   (formVersion cx4); Call Us dials; Request a Callback creates one lead; a
- *   refused photo or submission keeps everything; "I Need a Handyman
- *   Instead" carries the details into Book a Handyman (account step next).
+ * - Free Visit retired (2026-12): /book/free redirects to Book a Handyman and
+ *   shows no Free Visit form or offer.
  * - Book a Handyman, 5 steps (2026-12): 1 when + job (earliest opening
  *   chosen, nothing held until Continue, shortcuts add text without erasing)
  *   -> 2 where (a half-typed address says what is missing) -> 3 account (no
@@ -42,7 +39,6 @@ const FULL_DAY_OFFSET = 4;
 const WELCOME_PLANS = { basic: { monthlyCents: 14900, firstMonthCents: 11920 }, plus: { monthlyCents: 24900, firstMonthCents: 19920 }, premium: { monthlyCents: 34900, firstMonthCents: 27920 }, elite: { monthlyCents: 49900, firstMonthCents: 39920 } };
 // The guest consent line, word for word (BackEnd routes/freeVisitRequests.js CONTACT_CONSENT_TEXT).
 const GUEST_CHECKOUT_LINE = "By booking, you agree that ProFixter may call or text you about this visit. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help.";
-const GUEST_LINE = "By requesting a visit, you agree that ProFixter may call or text you about this visit. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help.";
 const SHOTS = process.argv[3] || "";
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -327,169 +323,15 @@ const draftOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("p
     const tag = width < 700 ? "mobile" : "desktop";
     const height = width < 700 ? 844 : 900;
 
-    /* ============================ Free Visit ============================ */
+    /* ============ Free Visit retired (2026-12): /book/free offers nothing ============ */
     {
       const { ctx, page, state, errors } = await open(browser, { width, height });
       await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
-      const form = page.locator("[data-free-visit-form]");
-      await form.waitFor({ timeout: 20000 });
-      check(`${tag}: Free Visit page has no inspection/labor promise`, !/inspection|90 minutes|90-minute/i.test(await form.innerText()));
-      /* Compact (CX 4.1): the whole form and its button in the first screen on a phone, and nothing too small to tap
-         (inline text links such as "More days" excepted - reported separately, 2026-12). */
-      const fit = await page.evaluate(() => {
-        const r = document.querySelector("[data-action='review-free-visit']").getBoundingClientRect();
-        const fields = [...document.querySelectorAll("[data-free-visit-form] input:not([type=file]), [data-free-visit-form] button")].filter((e) => e.offsetParent && !e.closest(".bk-days") && !e.matches(".bk-link"));
-        return { bottom: r.bottom, vh: window.innerHeight, smallest: Math.min(...fields.map((e) => e.getBoundingClientRect().height)) };
-      });
-      if (tag === "mobile") check(`${tag}: the Request button is on the first screen`, fit.bottom <= fit.vh, `${Math.round(fit.bottom)} of ${fit.vh}`);
-      check(`${tag}: every field and button is at least 44px tall on screen`, fit.smallest >= 43.5, `smallest ${fit.smallest.toFixed(1)}`);
-      const auto = await form.evaluate((el) => ["name", "phone", "email"].map((n) => { const i = el.querySelector(`input[name=${n}]`); return `${i.autocomplete}/${i.inputMode || i.type}/${i.enterKeyHint}`; }).join(" "));
-      check(`${tag}: autofill and keyboard hints on name, phone and email`, auto === "name/text/next tel-national/tel/next email/email/next", auto);
-      await form.locator("input[name=name]").focus();
-      await page.keyboard.press("Enter");
-      check(`${tag}: keyboard Next moves from name to phone, without submitting`, (await page.evaluate(() => document.activeElement?.getAttribute("name"))) === "phone" && (await form.locator(".bk-error").count()) === 0);
-      /* 2026-11-03: the consent line under the button, word for word, with its documents; no checkbox. */
-      const consentLine = page.locator("[data-action='review-free-visit'] + [data-contact-consent]");
-      check(`${tag}: the consent line sits right under the Request button, word for word`, (await consentLine.count()) === 1 && (await consentLine.innerText()).replace(/\s+/g, " ").trim() === `${GUEST_LINE} SMS Terms · Privacy`, await consentLine.innerText().catch(() => ""));
-      check(`${tag}: it links the SMS Terms and Privacy in a new tab`, (await consentLine.locator("a[href='/communication-consent#service-texts'][target=_blank]").count()) === 1 && (await consentLine.locator("a[href='/privacy'][target=_blank]").count()) === 1);
-      check(`${tag}: no checkbox on the Free Visit form`, (await form.locator("input[type=checkbox]").count()) === 0);
-      await shot(page, `${tag}-free-01-empty`);
-      await page.locator("[data-action='review-free-visit']").click();
-      check(`${tag}: required fields are named`, (await form.locator(".bk-error").count()) >= 4);
-      check(`${tag}: no sheet until the form is complete`, (await page.locator("[data-free-visit-sheet]").count()) === 0);
-      /*
-       * Each field clicked, then filled, then read back (2026-11-17): filling
-       * straight after the keyboard-Next check above sent the phone into the
-       * name field, so the form refused it and the suite stopped here.
-       */
-      for (const [n, v] of [["name", "Dana Lopez"], ["phone", "(516) 555-0123"], ["email", "dana@mailbox.org"]]) {
-        const input = form.locator(`input[name=${n}]`);
-        await input.click();
-        await input.fill(v);
-        if ((await input.inputValue()) !== v) await input.fill(v);
-      }
-      check(`${tag}: name, phone and email hold what was typed`, (await form.locator("input[name=name]").inputValue()) === "Dana Lopez" && (await form.locator("input[name=phone]").inputValue()).replace(/\D/g, "") === "5165550123");
-      await fillAddress(form, { line1: "12 Elm St", city: "Farmingdale", zip: "11735" });
-      /* CX 4.2: only bookable days; the earliest opening is already chosen. */
-      await page.locator(".bk-day[data-day]").first().waitFor({ timeout: 10000 });
-      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      const offered = await page.locator(".bk-day[data-day]").evaluateAll((els) => els.map((e) => e.getAttribute("data-day")));
-      check(`${tag}: days with no opening are not offered (today, tomorrow, the fully booked day)`, !offered.includes(ymd(0)) && !offered.includes(ymd(1)) && !offered.includes(ymd(FULL_DAY_OFFSET)) && offered[0] === ymd(2), offered.slice(0, 5).join(","));
-      check(`${tag}: no disabled or struck-through days in the strip`, (await page.locator(".bk-day:disabled").count()) === 0);
-      check(`${tag}: days stay in date order`, offered.every((d, i) => i === 0 || offered[i - 1] < d));
-      check(`${tag}: the earliest day and its earliest time are chosen on arrival`, (await page.locator(`[data-day='${ymd(2)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1);
-      await page.locator(`[data-day='${ymd(3)}']`).click();
-      check(`${tag}: choosing another day chooses that day's earliest time`, (await page.locator(`[data-day='${ymd(3)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1);
-      const day = await page.locator(".bk-day[data-day]").first().getAttribute("data-day");
-      await page.locator(`[data-day='${day}']`).click();
-      await page.locator("[data-time='10:00']").click();
-      /* The day's whole schedule: the taken time is shown, struck through, and cannot be chosen. */
-      const taken = page.locator("[data-time='15:30']");
-      check(`${tag}: a taken time stays visible but disabled`, (await taken.count()) === 1 && (await taken.isDisabled()) && (await taken.getAttribute("aria-label")) === "3:30 PM, unavailable");
-      check(`${tag}: the taken time looks unavailable (struck through)`, /line-through/.test(await taken.evaluate((el) => getComputedStyle(el).textDecorationLine)));
-      await taken.click({ force: true });
-      check(`${tag}: tapping a taken time changes nothing`, (await page.locator("[data-time='10:00'][aria-pressed=true]").count()) === 1 && (await taken.getAttribute("aria-pressed")) === null);
-      /* Note and photos wait behind one small optional control. */
-      check(`${tag}: note and photos are folded away until asked for`, (await form.locator("textarea[name=note]").count()) === 0 && /optional/.test(await form.locator("[data-action='add-details']").innerText()));
-      await form.locator("[data-action='add-details']").click();
-      check(`${tag}: description and photos are optional`, (await form.locator("text=(optional)").count()) >= 1 && (await form.locator("textarea[name=note]").count()) === 1);
-      check(`${tag}: camera capture offered`, (await form.locator("[data-input=camera][capture=environment]").count()) === 1);
-      check(`${tag}: free visit form fits`, await noSideScroll(page));
-      await shot(page, `${tag}-free-02-filled`);
-      await page.locator("[data-action='review-free-visit']").click();
-      const sheet = page.locator("[data-free-visit-sheet]");
-      await sheet.waitFor({ timeout: 5000 });
-      const sheetText = await sheet.innerText();
-      check(`${tag}: the sheet says labor isn't included, kindly`, /Repairs and labor\s+aren.t included/i.test(sheetText) && /right fit/i.test(sheetText));
-      check(`${tag}: two main choices, two small ones`, (await sheet.locator("[data-action='confirm-free-visit']").count()) === 1 && (await sheet.locator("[data-action='need-handyman']").count()) === 1 && (await sheet.locator("[data-action='call-us']").count()) === 1 && (await sheet.locator("[data-action='request-callback']").count()) === 1);
-      check(`${tag}: Call Us dials the business number`, (await sheet.locator("[data-action='call-us']").getAttribute("href")) === "tel:+16315991363");
-      await page.waitForTimeout(500); // the sheet's rise animation
-      await shot(page, `${tag}-free-03-sheet`);
-      await sheet.locator("[data-action='request-callback']").click();
-      await sheet.locator("[data-callback-sent]").waitFor({ timeout: 5000 });
-      check(`${tag}: callback request uses what was typed, once`, state.callbacks.length === 1 && state.callbacks[0].phone === "5165550123" && /12 Elm St/.test(state.callbacks[0].address));
-      check(`${tag}: callback booked nothing`, state.freeVisits.length === 0);
-      /* 2026-11-17: a refused submission is a failed step, never a Lead; the retry is the one Lead. */
-      const leads = () => page.evaluate(() => (window.__fbqCalls || []).filter((c) => c[0] === "track" && c[1] === "Lead"));
-      state.rejectFreeVisit = 1;
-      await sheet.locator("[data-action='confirm-free-visit']").click();
-      await page.locator(".bk-banner--warn").first().waitFor({ timeout: 8000 });
-      check(`${tag}: a refused submission says so and keeps the form`, /temporarily unavailable/.test(await page.locator(".bk-banner--warn").first().innerText()) && (await form.locator("input[name=name]").inputValue()) === "Dana Lopez");
-      await page.waitForTimeout(300);
-      check(`${tag}: a refused submission fires no Lead`, (await leads()).length === 0);
-      check(`${tag}: a refused submission is recorded as request_failed`, state.steps.includes("request_failed"), state.steps.join(","));
-      await page.locator("[data-action='review-free-visit']").click();
-      await sheet.waitFor({ timeout: 5000 });
-      await page.waitForTimeout(500);
-      await sheet.locator("[data-action='confirm-free-visit']").dblclick();
-      await page.locator("[data-free-visit-done]").waitFor({ timeout: 8000 });
-      check(`${tag}: Confirm submits once, even on a double tap`, state.freeVisits.length === 1);
-      const sent = state.freeVisits[0];
-      check(`${tag}: the new form version with the address, date and time`, sent.formVersion === "cx4" && sent.line1 === "12 Elm St" && sent.zip === "11735" && sent.date === day && sent.time === "10:00", JSON.stringify({ sent, day }));
-      check(`${tag}: the request carries exactly the consent line it showed`, sent.consent === GUEST_LINE, sent.consent);
-      const doneText = await page.locator("[data-free-visit-done]").innerText();
-      check(`${tag}: success says reserved and pending - never confirmed`, /reserved/.test(doneText) && /confirm it with you shortly/.test(doneText) && !/is confirmed/i.test(doneText));
-      const sentLeads = await leads();
-      check(`${tag}: exactly one browser Lead after the accepted retry, lead_type free_visit_request`, sentLeads.length === 1 && sentLeads[0][2]?.lead_type === "free_visit_request", JSON.stringify(sentLeads));
-      check(`${tag}: no Schedule and no second Lead for a guest request`, !(await page.evaluate(() => (window.__fbqCalls || []).some((c) => c[0] === "track" && c[1] === "Schedule"))));
-      await page.reload({ waitUntil: "networkidle" });
-      await page.waitForTimeout(600);
-      check(`${tag}: a reload after success sends no Lead`, (await leads()).length === 0);
-      for (const step of ["booking_page_view", "booker_started", "slot_selected", "request_submitted"]) check(`${tag}: funnel step ${step} sent`, state.steps.includes(step), state.steps.join(","));
-      check(`${tag}: free visit has no page errors`, errors.length === 0, errors.join(" | "));
-      await shot(page, `${tag}-free-04-done`);
-      await ctx.close();
-    }
-
-    /* ====================== Free Visit -> Book a Handyman ===================== */
-    {
-      const { ctx, page, state, errors } = await open(browser, { width, height });
-      await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
-      const form = page.locator("[data-free-visit-form]");
-      await form.waitFor({ timeout: 20000 });
-      await form.locator("input[name=name]").fill("Lee Walker");
-      await form.locator("input[name=phone]").fill("516-555-0188");
-      await form.locator("input[name=email]").fill("lee@mailbox.org");
-      await fillAddress(form, { line1: "40 Birch Ln", city: "Farmingdale", zip: "11735" });
-      /* Going away and coming back (reload, Back) keeps what was typed. */
-      await page.waitForTimeout(400);
-      await page.reload({ waitUntil: "networkidle" });
-      await form.waitFor({ timeout: 20000 });
-      const addrShown = await form.locator('input[aria-label="Street address"], #pf-address').first().inputValue();
-      check(`${tag}: a reload keeps name, phone, email and address`, (await form.locator("input[name=name]").inputValue()) === "Lee Walker" && (await form.locator("input[name=email]").inputValue()) === "lee@mailbox.org" && /40 Birch Ln/.test(addrShown), addrShown);
-      const day = await page.locator(".bk-day[data-day]").nth(1).getAttribute("data-day");
-      await page.locator(`[data-day='${day}']`).click();
-      await page.locator("[data-time='13:00']").click();
-      await page.waitForTimeout(300);
-      await page.reload({ waitUntil: "networkidle" });
-      await form.waitFor({ timeout: 20000 });
-      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      await page.waitForTimeout(600);
-      check(`${tag}: a reload keeps the chosen day and time (not reset to the earliest)`, (await page.locator(`[data-day='${day}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='13:00'][aria-pressed=true]").count()) === 1);
-      await form.locator("[data-action='add-details']").click();
-      await form.locator("textarea[name=note]").fill("Mount a TV and hang two shelves");
-      await page.locator("[data-action='review-free-visit']").click();
-      await page.locator("[data-action='need-handyman']").click();
-      await page.waitForURL(/\/book\/handyman/, { timeout: 10000 });
-      const booker = page.locator("[data-handyman-booker]");
-      await booker.waitFor({ timeout: 10000 });
-      // Job, address and the reviewed time came along: signed out, the next step is the account (no guest checkout since 2026-12).
-      await waitStep(page, 3);
-      check(`${tag}: switching opens the account step with the details shown`, (await eyebrow(page)) === "Step 3 of 5" && /40 Birch Ln/.test(await booker.innerText()) && (await page.locator("[data-action='create-account']").count()) === 1, (await booker.innerText()).slice(0, 300));
-      check(`${tag}: it says their details came with them`, /details came with you/i.test(await page.locator(".bk-banner").first().innerText().catch(() => "")));
-      check(`${tag}: nothing was booked as a free visit`, state.freeVisits.length === 0);
-      await page.waitForTimeout(400);
-      check(`${tag}: their reviewed time is held`, state.holds.length === 1 && state.holds[0].requestedDate === day && state.holds[0].requestedTime === "13:00", JSON.stringify(state.holds));
-      check(`${tag}: no guest payment on /book/handyman any more`, (await page.locator("[data-guest-details], [data-action='guest-continue']").count()) === 0);
-      await page.locator("[data-action='back']").click();
-      await waitStep(page, 2);
-      check(`${tag}: back chevron: the address carried over`, /40 Birch Ln/.test(await booker.locator('input[aria-label="Street address"], #pf-address').first().inputValue()));
-      await page.locator("[data-action='back']").click();
-      await waitStep(page, 1);
-      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      check(`${tag}: back chevron: the time and the job carried over`, (await page.locator(`[data-day='${day}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='13:00'][aria-pressed=true]").count()) === 1 && (await booker.locator("textarea[name=task]").inputValue()) === "Mount a TV and hang two shelves");
-      check(`${tag}: free visit -> handyman: no page errors`, errors.length === 0, errors.join(" | "));
-      await shot(page, `${tag}-handy-00-from-free-visit`);
+      await page.locator("[data-handyman-booker]").waitFor({ timeout: 20000 });
+      check(`${tag}: /book/free redirects to Book a Handyman`, new URL(page.url()).pathname === "/book/handyman", page.url());
+      check(`${tag}: no Free Visit form, sheet or offer`, (await page.locator("[data-free-visit-form], [data-free-visit-sheet], [data-action='review-free-visit']").count()) === 0 && !/free visit/i.test(await page.locator("main").innerText()));
+      check(`${tag}: nothing was requested as a free visit`, state.freeVisits.length === 0);
+      check(`${tag}: /book/free redirect has no page errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
 
@@ -559,49 +401,6 @@ const draftOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("p
       check(`${tag}: Full Day guest checkout: no sign-in, contact, address, day, list, consent`, state.guestFullDays.length === 1 && !fd.auth && fd.name === "Ana Ruiz" && fd.phone === "5165550166" && fd.zip === "11758" && /^\d{4}-\d{2}-\d{2}$/.test(fd.date) && /Hang shelves/.test(fd.note) && fd.consentText === GUEST_CHECKOUT_LINE, JSON.stringify(fd));
       check(`${tag}: Full Day: Clarity request submitted once`, state.clarity.filter((c) => c[0] === "event" && c[1] === "booking_request_submitted_full_day").length === 1);
       check(`${tag}: Full Day guest has no page errors`, errors.length === 0, errors.join(" | "));
-      await ctx.close();
-    }
-
-    /* =========== Free Visit: a refused photo, then the confirmation (was on the homepage until 2026-12) =========== */
-    {
-      const { ctx, page, state, errors } = await open(browser, { width, height });
-      await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
-      const form = page.locator("[data-free-visit-form]");
-      await form.waitFor({ timeout: 20000 });
-      for (const [n, v] of [["name", "Kim Lee"], ["phone", "(516) 555-0199"], ["email", "kim@mailbox.org"]]) {
-        await form.locator(`input[name=${n}]`).click();
-        await form.locator(`input[name=${n}]`).fill(v);
-      }
-      await fillAddress(form, { line1: "3 Cedar St", city: "Farmingdale", zip: "11735" });
-      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      await form.locator("[data-action='add-details']").click();
-      await form.locator("input[type=file]").first().setInputFiles({ name: "door.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }).catch(() => {});
-      await page.locator("[data-action='review-free-visit']").click();
-      const sheet = page.locator("[data-free-visit-sheet]");
-      await sheet.waitFor({ timeout: 5000 });
-      await page.waitForTimeout(500);
-      // The photo cannot be used: a clear way on without it, nothing else lost.
-      state.fvReplies.push({ status: 400, body: { code: "PHOTO_REJECTED", field: "photos", message: "That file isn't a photo we can use." } });
-      await sheet.locator("[data-action='confirm-free-visit']").click();
-      await page.locator("[data-photo-error]").waitFor({ timeout: 8000 });
-      await shot(page, `${tag}-free-photo-01-photo-refused`);
-      check(`${tag}: free visit: a refused photo says so, offers to continue without it, keeps the rest`, /isn't a photo we can use/.test(await page.locator("[data-photo-error]").innerText()) && (await form.locator("input[name=name]").inputValue()) === "Kim Lee");
-      check(`${tag}: free visit: no success is shown before the server accepts`, (await page.locator("[data-free-visit-done]").count()) === 0);
-      await page.locator("[data-action='send-without-photos']").click();
-      await page.locator("[data-action='review-free-visit']").click();
-      await sheet.waitFor({ timeout: 5000 });
-      await page.waitForTimeout(500);
-      await sheet.locator("[data-action='confirm-free-visit']").click();
-      await page.locator("[data-free-visit-done]").waitFor({ timeout: 8000 });
-      await shot(page, `${tag}-free-photo-02-success`);
-      const doneText = (await page.locator("[data-free-visit-done]").innerText()).replace(/\s+/g, " ");
-      check(`${tag}: free visit: success states the visit, when, its status and what happens next`, /Free Visit/.test(doneText) && /Reserved - waiting for our confirmation/.test(doneText) && /To change or cancel, call or text/.test(doneText), doneText.slice(0, 300));
-      check(`${tag}: free visit: Clarity request submitted once for the free visit`, state.clarity.filter((c) => c[0] === "event" && c[1] === "booking_request_submitted_free_visit").length === 1);
-      const posts = state.freeVisits.length;
-      await page.reload({ waitUntil: "networkidle" });
-      await page.locator("[data-free-visit-done]").waitFor({ timeout: 10000 });
-      check(`${tag}: free visit: a refresh shows the same success and sends nothing`, state.freeVisits.length === posts);
-      check(`${tag}: free visit: no page errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
 

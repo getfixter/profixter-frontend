@@ -108,7 +108,7 @@ async function open(browser, { device = null, viewport = { width: 390, height: 8
     const req = route.request();
     const u = new URL(req.url());
     if (u.host === LOCAL) return route.continue();
-    if (u.host !== "api.profixter.com" && !/^(localhost|127\.0\.0\.1):5001$/.test(u.host)) {
+    if (u.host !== "api.profixter.com" && u.host !== (process.env.MOCK_API_HOST || "") && !/^(localhost|127\.0\.0\.1):5001$/.test(u.host)) {
       state.outside.push(u.host);
       return route.abort();
     }
@@ -324,7 +324,8 @@ const zoom = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.
       await page.goto(`${BASE}/r/${CODE}`, { waitUntil: "networkidle" });
       const u = new URL(page.url());
       check("/r/<code> lands on the homepage as a referral visit", u.pathname === "/" && u.searchParams.get("source") === "referral" && u.searchParams.get("ref") === CODE, page.url());
-      check("a new visitor gets the welcome flow", await page.locator("[data-welcome]").isVisible().catch(() => false));
+      // The welcome flow was retired with the membership homepage (2026-11-30): the homepage itself shows.
+      check("a referral visitor sees the homepage (no welcome flow)", !(await page.locator("[data-welcome]").count()));
       const held = await page.evaluate(() => JSON.parse(localStorage.getItem("pf_referral") || "null"));
       check("the browser keeps the referral code", held?.code === CODE && Boolean(held.capturedAt), JSON.stringify(held));
       const touch = await page.evaluate(() => JSON.parse(localStorage.getItem("pf_touch") || "null"));
@@ -360,7 +361,7 @@ const zoom = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.
       // A friend who already has an account, signed in, the claim failing (server trouble): the code is kept.
       // (The membership checkout then carries it: pinned in test_welcome_flow_ui, membership path.)
       const { ctx, page, state } = await open(browser, { viewport: { width: 1280, height: 900 }, me: { ...CUSTOMER, _id: "c9", userId: "83000009", name: "Cara Checkout" }, initial: { pf_referral: JSON.stringify({ code: CODE, capturedAt: new Date().toISOString() }) } });
-      await ctx.route(/api\.profixter\.com\/api\/referrals\/claim/, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "{}" }));
+      await ctx.route(/\/api\/referrals\/claim/, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "{}" }));
       await page.goto(`${BASE}/membership/plans`, { waitUntil: "networkidle" });
       await wait(800);
       check("a failed claim keeps the code for later", (await page.evaluate(() => JSON.parse(localStorage.getItem("pf_referral") || "{}").code)) === CODE);
@@ -398,31 +399,20 @@ const zoom = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.
       await ctx.close();
     }
     {
-      // Never in the way: booking, plans/checkout, sign-in; never over the welcome flow (after it, yes).
+      // Never in the way: booking, plans/checkout, sign-in. On the homepage it may show.
       const { ctx, page } = await open(browser, { device: devices["Pixel 7"], welcome: true });
-      for (const path of ["/book/handyman", "/book/free", "/membership/plans", "/signin"]) {
+      for (const path of ["/book/handyman", "/membership/plans", "/signin"]) {
         await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
         await wait(2800);
         check(`not on ${path}`, !(await page.locator("[data-referral-popup]").count()));
       }
       await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-      await wait(3000);
-      check("never over the welcome flow", (await page.locator("[data-welcome]").isVisible().catch(() => false)) && !(await page.locator("[data-referral-popup]").count()));
-      await page.click(".wf-head .hd__brand");
-      await page.waitForSelector("[data-referral-popup]", { timeout: 8000 }).catch(() => {});
-      check("after the welcome flow (the visitor chose the homepage), it shows", await page.locator("[data-referral-popup]").isVisible().catch(() => false));
+      await page.waitForSelector("[data-referral-popup]", { timeout: 9000 }).catch(() => {});
+      check("on the homepage (no welcome flow any more) it shows by itself", await page.locator("[data-referral-popup]").isVisible().catch(() => false));
       await ctx.close();
     }
-    {
-      // Somebody already using the homepage booking form is never interrupted.
-      const { ctx, page } = await open(browser, { viewport: { width: 1366, height: 860 }, initial: { pf_welcome: "home" } });
-      await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("[data-home-booking]", { timeout: 15000 });
-      await page.locator("[data-home-booking]").click({ position: { x: 20, y: 20 } }).catch(() => {});
-      await wait(3500);
-      check("a visitor already using the booking form is not interrupted", !(await page.locator("[data-referral-popup]").count()));
-      await ctx.close();
-    }
+    // (The homepage booking form this once checked is gone: the homepage is the membership page.
+    //  Booking pages are covered above by "not on /book/handyman".)
     {
       // Another popup first (the gift promotion): the referral popup waits and opens after it closes.
       const { ctx, page } = await open(browser, { viewport: { width: 1366, height: 860 }, gift: true });

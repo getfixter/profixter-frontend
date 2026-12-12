@@ -25,7 +25,8 @@
  */
 const BASE = (process.argv[2] || "http://localhost:3000").replace(/\/$/, "");
 const SITE = "https://www.profixter.com";
-const API = "https://api.profixter.com";
+// Local stacks pass their own API (never production from a test run): node scripts/test_seo_foundation.js <base> <api>
+const API = (process.argv[3] || "https://api.profixter.com").replace(/\/$/, "");
 /*
  * The pixel id is read from the one constant that defines it, never restated:
  * the backend guard (test_meta_pixel_guard) fails the build if the id or a
@@ -83,9 +84,10 @@ const toPath = (url) => url.replace(SITE, "") || "/";
   const timestamped = rawLastmods.filter((v) => !/T00:00:00(\.000)?Z$/.test(v) && v.length > 10);
   check("sitemap lastmod is real content dates, not 'now'", distinctDates.size > 3 && timestamped.length === 0, `${distinctDates.size} distinct dates, ${timestamped.length} timestamped`);
   check("expired /july4 promotion is out of the sitemap", !urls.some((u) => u.endsWith("/july4")));
-  for (const must of ["/membership/plans", "/handyman-membership", "/book/free", "/gift", "/guides", "/guides/handyman-for-small-jobs", "/locations/massapequa"]) {
+  for (const must of ["/membership/plans", "/handyman-membership", "/gift", "/guides", "/guides/handyman-for-small-jobs", "/locations/massapequa"]) {
     check(`sitemap includes ${must}`, urls.includes(SITE + must));
   }
+  check("retired Free Visit (/book/free) is out of the sitemap", !urls.includes(SITE + "/book/free"));
 
   /* ---------------- every sitemap URL ---------------- */
   const pages = {};
@@ -166,7 +168,7 @@ const toPath = (url) => url.replace(SITE, "") || "/";
   }
 
   /* ---------------- no inherited homepage canonical ---------------- */
-  for (const path of ["/signup", "/gift", "/book/free", "/guides"]) {
+  for (const path of ["/signup", "/gift", "/guides"]) {
     const page = pages[path] || (await get(path));
     const canonical = canonicalOf(page.html);
     check(`${path} does not canonicalize to the homepage`, canonical !== SITE && canonical !== `${SITE}/`, String(canonical));
@@ -300,8 +302,9 @@ const toPath = (url) => url.replace(SITE, "") || "/";
 
   /* ---------------- funnel CTAs on service and town pages ----------------
    * A bare /book is Book Fixter - the plan picker for a non-member - so every
-   * link that says "One-Time" must carry ?visit=additional, and the free first
-   * visit comes before it. (The header's plain "Book" link is navigation and
+   * link that says "One-Time" must carry ?visit=additional, and Book a Handyman
+   * (/book/handyman) comes before it. The retired Free Visit (/book/free) is
+   * linked nowhere. (The header's plain "Book" link is navigation and
    * rightly opens /book.)
    */
   {
@@ -317,23 +320,24 @@ const toPath = (url) => url.replace(SITE, "") || "/";
        * page, ahead of any page content.
        */
       const links = anchors(html.replace(/<header[\s\S]*?<\/header>/, ""));
-      const free = links.findIndex((a) => a.href === "/book/free");
+      const free = links.findIndex((a) => a.href === "/book/handyman");
+      const retired = links.filter((a) => a.href.startsWith("/book/free")).length;
       const oneTime = links.filter((a) => /one-time/i.test(a.text));
       const firstOneTime = links.findIndex((a) => /one-time/i.test(a.text));
       const wrong = oneTime.filter((a) => a.href !== "/book?visit=additional").map((a) => `${a.text} -> ${a.href}`);
-      return { free, firstOneTime, wrong, oneTimeCount: oneTime.length };
+      return { free, retired, firstOneTime, wrong, oneTimeCount: oneTime.length };
     };
     const servicePaths = urls.map(toPath).filter((p) => /^\/services\/[^/]+$/.test(p));
     const bad = [];
     for (const path of servicePaths) {
       const r = ctaProblems(pages[path].html);
-      if (r.free < 0 || !r.oneTimeCount || r.free > r.firstOneTime || r.wrong.length) bad.push(`${path} (free ${r.free}, one-time ${r.firstOneTime}, wrong ${r.wrong.join("; ")})`);
+      if (r.free < 0 || r.retired || !r.oneTimeCount || r.free > r.firstOneTime || r.wrong.length) bad.push(`${path} (handyman ${r.free}, free-visit links ${r.retired}, one-time ${r.firstOneTime}, wrong ${r.wrong.join("; ")})`);
     }
-    check(`every service page offers the free visit first, and its One-Time links open ?visit=additional (${servicePaths.length} pages)`, servicePaths.length > 5 && bad.length === 0, bad.join(", "));
+    check(`every service page leads with Book a Handyman, never links the Free Visit, and its One-Time links open ?visit=additional (${servicePaths.length} pages)`, servicePaths.length > 5 && bad.length === 0, bad.join(", "));
     const hub = ctaProblems(pages["/services"].html);
-    check("/services hub: leads with the free visit; no One-Time link to a bare /book", hub.free >= 0 && hub.wrong.length === 0, hub.wrong.join("; "));
+    check("/services hub: leads with Book a Handyman, no Free Visit link; no One-Time link to a bare /book", hub.free >= 0 && !hub.retired && hub.wrong.length === 0, hub.wrong.join("; "));
     const town = ctaProblems(pages["/locations/massapequa"].html);
-    check("town page: free visit offered before One-Time", town.free >= 0 && town.free < town.firstOneTime && town.wrong.length === 0, `${town.free} / ${town.firstOneTime}`);
+    check("town page: Book a Handyman offered before One-Time, no Free Visit link", town.free >= 0 && !town.retired && town.free < town.firstOneTime && town.wrong.length === 0, `${town.free} / ${town.firstOneTime}`);
   }
 
   /* ---------------- homepage FAQPage, one viewport tag ---------------- */
@@ -343,7 +347,7 @@ const toPath = (url) => url.replace(SITE, "") || "/";
     const text = visibleText(pages["/"].html);
     const unseen = questions.filter((q) => !text.includes(q.name.replace(/&/g, "&")) || !text.includes(q.acceptedAnswer.text.slice(0, 40)));
     check("homepage FAQPage markup lists the questions the page shows", questions.length >= 5 && unseen.length === 0, `${questions.length} questions, ${unseen.length} not visible: ${unseen.map((q) => q.name).join(" | ")}`);
-    for (const path of ["/", "/book/free", "/services/tv-mounting", "/membership/plans"]) {
+    for (const path of ["/", "/handyman-membership", "/services/tv-mounting", "/membership/plans"]) {
       const count = (pages[path].html.match(/<meta name="viewport"/g) || []).length;
       check(`${path}: exactly one viewport meta tag`, count === 1, `${count}`);
     }

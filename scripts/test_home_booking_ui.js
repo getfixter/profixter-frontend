@@ -22,7 +22,8 @@
  * - Signed in: the saved home is used, straight to Choose your service; the
  *   One-Time Visit and membership checkouts carry returnTo "handyman"; a member
  *   sees "Member visit · Included" and never a lead time.
- * - /book/free and /book/handyman still render as standalone pages.
+ * - /book/handyman renders as a standalone page; /book/free (the retired Free
+ *   Visit) redirects to it.
  * - Tablet and desktop: the booker fits, no sideways scroll.
  * - The floating Call button (customer pages): bottom-left, a 44px target,
  *   tel: the business line, clear of the chat button; hidden while typing,
@@ -374,7 +375,17 @@ async function fillAddress(page, { line1, city, zip }) {
   }
 
   /* ============================ Standalone pages ============================ */
-  for (const [path, sel] of [["/book/free", "[data-free-visit-form]"], ["/book/handyman", "[data-handyman-booker]"]]) {
+  {
+    /* The Free Visit was retired (2026-12): /book/free lands on Book a Handyman and shows no Free Visit form. */
+    const { ctx, page, errors } = await open(browser, { width: 390, height: 844 });
+    await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
+    await page.locator("[data-handyman-booker]").waitFor({ timeout: 20000 });
+    check("/book/free redirects to /book/handyman", new URL(page.url()).pathname === "/book/handyman", page.url());
+    check("/book/free: no Free Visit form or offer", (await page.locator("[data-free-visit-form]").count()) === 0 && !/free visit/i.test(await page.locator("main").innerText()));
+    check("/book/free: no page errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  for (const [path, sel] of [["/book/handyman", "[data-handyman-booker]"]]) {
     const { ctx, page, errors } = await open(browser, { width: 390, height: 844 });
     await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
     await page.locator(sel).waitFor({ timeout: 20000 });
@@ -406,7 +417,7 @@ async function fillAddress(page, { line1, city, zip }) {
 
   /* ======================== The floating Call button ======================== */
   for (const [w, h, label] of [[360, 740, "Android"], [390, 844, "iPhone"], [820, 1180, "tablet"], [1440, 900, "desktop"]]) {
-    for (const path of ["/", "/book/free", "/membership/plans", "/signup"]) {
+    for (const path of ["/", "/handyman-membership", "/membership/plans", "/signup"]) {
       const { ctx, page, errors } = await open(browser, { width: w, height: h });
       await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
       await page.waitForTimeout(500);

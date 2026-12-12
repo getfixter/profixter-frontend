@@ -60,11 +60,7 @@ export default function BookOverview() {
       <section className="ui-container pb-12 pt-5 sm:pt-8">
         <h1 className="pg-book__title">{BOOK_HEADING}</h1>
         <p className="pg-book__sub">
-          Handyman visits across Nassau and Suffolk. Not sure yet? Start with a{" "}
-          <Link href="/book/free" className="font-semibold text-[color:var(--ui-accent-ink)] underline underline-offset-2">
-            free visit to go over your to-do list
-          </Link>
-          .
+          Handyman visits across Nassau and Suffolk.
         </p>
         <ul className="pg-cards pg-cards--4 mt-6">
           {options.map((option) => (

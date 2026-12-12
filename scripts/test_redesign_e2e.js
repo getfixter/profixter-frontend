@@ -246,7 +246,7 @@ async function publicSection() {
     ["/r/alex-ab12", /\/\?source=referral&ref=alex-ab12/],
     ["/start", null],
     ["/membership-info", null],
-    ["/book/free", null],
+    ["/book/free", /\/book\/handyman$/],
     ["/book/handyman", null],
     ["/book?visit=full-day", null],
     ["/gift", null],
@@ -1154,6 +1154,12 @@ async function adminSection() {
     }
     check(W("Today/Tomorrow cards show job descriptions"), notes.today + notes.tomorrow >= 1, JSON.stringify(notes));
     const row = page.locator(`[data-job-row]:has-text("${String(job.note || "").slice(0, 24)}")`).first();
+    // The request is on today's or tomorrow's list depending on the hour the suite runs: look where it is.
+    for (const view of ["tomorrow", "today", "week"]) {
+      if (await row.isVisible().catch(() => false)) break;
+      await page.goto(`${BASE}/admin/jobs?view=${view}`, { waitUntil: "networkidle" });
+      await row.waitFor({ timeout: 6000 }).catch(() => {});
+    }
     await row.waitFor({ timeout: 20000 });
     const thumbs = await row.locator("[data-row-photos] img").count();
     check(W("the request's card: description and photo thumbnails (+N for more)"), (await row.locator("[data-row-desc]").count()) === 1 && thumbs >= 1 && thumbs <= 3 && /\+1/.test(await row.innerText()), `thumbs ${thumbs} | ${await row.innerText()}`);

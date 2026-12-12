@@ -938,8 +938,8 @@ export default function HandymanBooker({
   if (!ready) return <div className={embedded ? "bk bk--embedded" : "bk"} style={{ minHeight: embedded ? 320 : 420 }} aria-busy="true" />;
 
   /*
-   * "See my visits" opens Book, where a member's visits are listed and managed
-   * (BookingsSection under #your-visits) - not the Account overview.
+   * "See my visits" opens My Account, which lists and manages the visits first
+   * (BookingsSection, mobile redesign 2026-12).
    *
    * After a paid membership the visit is booked by the server (the Stripe
    * webhook, or the draft sweep). If it has not finished yet the button waits,

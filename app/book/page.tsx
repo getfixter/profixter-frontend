@@ -33,7 +33,6 @@ import PriorityVisitPanel from "@/app/components/booking/PriorityVisitPanel";
 import FullDayVisitPanel from "@/app/components/booking/FullDayVisitPanel";
 import PhotoLibraryPicker from "@/app/components/booking/PhotoLibraryPicker";
 import HandymanBooker from "@/app/components/booking4/HandymanBooker";
-import { useFreeVisitEligibility } from "@/lib/free-visit";
 import MembershipUpgradePrompt, { normalizePlanKey } from "@/app/components/membership/MembershipUpgradePrompt";
 import { hasActiveMembership as hasActiveMembershipFor } from "@/lib/auth-routing";
 import { useAddHome } from "@/app/components/address/AddHomeSheet";
@@ -1249,12 +1248,9 @@ function FullDayVisitHistory() {
  * them.
  */
 function BookExperience() {
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isLoading } = useAuth();
   const searchParams = useSearchParams();
   const isMember = hasActiveMembershipFor(user);
-  const isAnonymous = !isLoading && !isAuthenticated;
-  const freeVisit = useFreeVisitEligibility();
-  const { openHome, homeSheet } = useAddHome();
   // Same plan source the Extra Visit flow uses: the subscribed address.
   const currentPlanKey = normalizePlanKey(
     (user?.addresses || []).find((address) => Boolean(address.hasActiveSubscription))?.plan
@@ -1309,11 +1305,7 @@ function BookExperience() {
      * Their visit history comes along: it is why this tab used to default to
      * One-Time for non-members (Account and the one-time confirmation link to
      * /book#your-visits), and it is the same single list the other tabs show.
-     *
-     * The Free Visit (a to-do list review, no labor) stays one line away for whoever can still have it;
-     * its booker lives on the homepage and at /book/free.
      */
-    const showFreeVisit = isAnonymous || freeVisit === "eligible";
     return (
       <main className="pg-book pg-flow">
         <Header />
@@ -1325,44 +1317,6 @@ function BookExperience() {
               <HandymanBooker embedded intent="membership" />
             </Suspense>
           </div>
-          {showFreeVisit ? (
-            <Link
-              href="/book/free"
-              className="ui-card ui-card--link mt-3 flex items-center justify-between gap-3 !py-3.5 text-[14px]"
-              onClick={() => trackEvent("free_visit_cta_clicked", { placement: "book_tab" })}
-              data-book-free-visit
-            >
-              <span className="text-[color:var(--ui-text-2)]">
-                <b className="font-semibold text-[color:var(--ui-ink)]">Not sure yet?</b> Book a free visit to go over your to-do list.
-              </span>
-              <span className="shrink-0 font-semibold text-[color:var(--ui-accent-ink)]">Book it →</span>
-            </Link>
-          ) : freeVisit === "needs_address" ? (
-            /*
-             * Signed in without a home yet: the offer stays, with the one step
-             * it needs. Saving the home re-runs the eligibility check, and the
-             * server decides whether it becomes the link above.
-             */
-            <div
-              className="ui-card mt-3 flex flex-col gap-2 !py-3.5 text-[14px] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-              data-book-free-visit="needs-address"
-            >
-              <span className="text-[color:var(--ui-text-2)]">
-                <b className="font-semibold text-[color:var(--ui-ink)]">Not sure yet?</b> Book a free visit to go over your to-do list.
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  trackEvent("free_visit_cta_clicked", { placement: "book_tab_add_home" });
-                  openHome();
-                }}
-                className="min-h-11 shrink-0 text-left font-semibold text-[color:var(--ui-accent-ink)]"
-              >
-                Add your home to check availability →
-              </button>
-            </div>
-          ) : null}
-          {homeSheet}
         </section>
         <FullDayVisitHistory />
         <Footer />

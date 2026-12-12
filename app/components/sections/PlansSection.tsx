@@ -1622,9 +1622,9 @@ export default function PlansSection({ hideCancellationUi = false, compact = fal
 
       {/* ==================== AFTER THE DECISION ==================== */}
       {/*
-        Loyalty and the free visit sit UNDER the decision, never beside it: a
+        Loyalty and Book a Handyman sit UNDER the decision, never beside it: a
         reason to stay and a way in for somebody not ready, as two quiet rows.
-        Nothing about eligibility is touched - this is a link to /book/free.
+        (The second row was the retired Free Visit until 2026-12.)
       */}
       {!compact && (
         <div className="plan-after">
@@ -1648,10 +1648,10 @@ export default function PlansSection({ hideCancellationUi = false, compact = fal
           <div className="plan-after__card">
             <p className="plan-after__label">Not ready to choose?</p>
             <p className="plan-after__body">
-              <b>Let&rsquo;s take a look at your to-do list.</b> The visit is free.
+              <b>Start with one job.</b> A One-Time Visit, no membership.
             </p>
-            <Link href="/book/free" className="plan-after__link">
-              Book a free visit
+            <Link href="/book/handyman" className="plan-after__link">
+              Book a Handyman
             </Link>
           </div>
         </div>

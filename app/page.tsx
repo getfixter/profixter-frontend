@@ -17,8 +17,8 @@ import { absoluteUrl, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/seo";
  * what each includes, before anyone creates an account. Choose plan starts
  * the purchase path at /join. One-Time Visit and Full Day keep their booking
  * paths, linked in the navigation and in a small section near the end. The
- * Free Visit is no longer offered here or in the signup path; /book/free
- * still works for the links that already point to it.
+ * Free Visit program was retired (2026-12); /book/free redirects to
+ * /book/handyman for the links that already point to it.
  *
  * Everything on the page is rendered on the server (ISR, hourly), so the H1,
  * the plan prices, the FAQ and the reviews are in the HTML.

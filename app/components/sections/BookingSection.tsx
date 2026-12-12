@@ -827,7 +827,11 @@ useEffect(() => {
 
       const hasSub = !!data?.hasSubscription;
 
-const freeVisit = !hasSub && !!data?.freeFirstVisitAvailable;
+/*
+ * The Free Visit program was retired (2026-12): booking here needs a
+ * membership, whatever the server still reports about an introductory visit.
+ */
+const freeVisit = false;
 
 setHasSubscription(hasSub);
 setFreeFirstVisitAvailable(freeVisit);
@@ -848,8 +852,7 @@ if (hasSub) {
   setLoyalty(null);
 }
 
-// A non-member with an unclaimed introductory visit can book. Only warn when
-// there is neither a membership nor an available first visit.
+// Only a membership can book here.
 if (!hasSub && !freeVisit) {
   setSubscriptionError("This address does not have an active membership for booking.");
 } else {
@@ -1940,24 +1943,6 @@ if (next?.date) {
               </div>
             </div>
 
-            {/* Free Visit (to-do list review, no labor), eligible non-members only. Members never see this. */}
-            {isAuthenticated && !checkingAccess && !hasSubscription && freeFirstVisitAvailable && (
-              <div className="pg-panel order-5 lg:order-none">
-                <div className="ui-eyebrow ui-eyebrow--accent !mb-1">
-                  Free Visit
-                </div>
-                <div className="text-[16px] font-semibold leading-tight text-[color:var(--ui-ink)]">
-                  Let&rsquo;s take a look at your to-do list.
-                </div>
-                <div className="mt-1 text-[14px] leading-[1.5] text-[color:var(--ui-text-2)]">
-                  We&rsquo;ll visit your home, go over your list and help you find the right Profixter service. $0 due, no membership or credit card needed.
-                </div>
-                <div className="mt-1.5 text-[13px] leading-[1.45] text-[color:var(--ui-text-3)]">
-                  Repairs and labor aren&rsquo;t part of the Free Visit. Subject to availability.
-                </div>
-              </div>
-            )}
-
             {/* Property outside the service area: friendly, not an error. */}
             {isAuthenticated && !checkingAccess && !hasSubscription && outOfServiceArea && (
               <div className="pg-panel order-5 lg:order-none">
@@ -1965,14 +1950,14 @@ if (next?.date) {
                   We don&rsquo;t reach this address yet
                 </div>
                 <div className="mt-1 text-[14px] leading-[1.5] text-[color:var(--ui-text-2)]">
-                  We currently offer the Free Visit for homes in Nassau and Suffolk Counties.
+                  Profixter currently serves homes in Nassau and Suffolk Counties.
                   If you have another property on Long Island, add it to your account and
                   we&rsquo;ll take it from there.
                 </div>
               </div>
             )}
 
-            {/* Free visit completed: natural next step into the existing membership funnel. */}
+            {/* A past first visit completed: natural next step into the existing membership funnel. */}
             {isAuthenticated && !checkingAccess && !hasSubscription && introVisitConsumed && (
               <div className="pg-panel order-5 lg:order-none">
                 <div className="text-[16px] font-semibold leading-tight text-[color:var(--ui-ink)]">

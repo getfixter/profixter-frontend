@@ -130,7 +130,7 @@ export const guide: Guide = {
     { t: "h2", text: "Ways to get help from Profixter" },
     {
       t: "p",
-      text: "If you are in Nassau or Suffolk County, these are the options. Not sure which fits? Book a free visit: we'll go over your to-do list and help you find the right Profixter service.",
+      text: "If you are in Nassau or Suffolk County, these are the options. Not sure which fits? [Book a Handyman](/book/handyman): tell us what needs doing, pick a time, then choose a One-Time Visit or a membership.",
     },
     { t: "component", name: "offers" },
   ],

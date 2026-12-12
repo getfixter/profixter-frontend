@@ -8,11 +8,9 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/useAuth";
 import { getRoleLandingPath } from "@/lib/auth-routing";
 import { useFreeVisitEligibility } from "@/lib/free-visit";
-import { useAddHome } from "@/app/components/address/AddHomeSheet";
 import { trackEvent } from "@/lib/analytics";
 
 import Header from "@/app/components/sections/Header";
-import BookingSection from "@/app/components/sections/BookingSection";
 import { plans } from "@/app/data/content";
 import FAQSection from "@/app/components/sections/FAQSection";
 import YourFixter from "@/app/components/fixter/YourFixter";
@@ -164,53 +162,6 @@ function SubscribedCustomerFlow() {
 }
 
 /**
- * First Visit Free acquisition flow.
- *
- * Reuses the existing BookingSection/calendar rather than introducing a second
- * booking system. Only rendered for authenticated non-members whose property is
- * eligible; members never reach this branch.
- */
-function FreeVisitFlow() {
-  return (
-    <div className="pg-flow bg-[color:var(--ui-bg-soft)]">
-      <section className="ui-container pt-8 sm:pt-12">
-        <div className="pg-intro">
-          <p className="ui-tag ui-tag--accent">
-            <span className="ui-tag__dot" aria-hidden="true" />
-            Free Visit
-          </p>
-          <h1 className="ui-display mt-3">Let&rsquo;s take a look at your to-do list.</h1>
-          <p className="ui-lede">Pick a day and we&rsquo;ll visit your home, go over your list and help you find the right Profixter service. Repairs and labor aren&rsquo;t part of the Free Visit.</p>
-          <ul className="pg-facts mt-3">
-            <li>Free, in person</li>
-            <li>No card required</li>
-            <li>One per customer</li>
-            <li>Subject to availability</li>
-          </ul>
-        </div>
-      </section>
-
-      <BookingSection />
-
-      <section className="ui-section ui-section--tight bg-white">
-        <div className="ui-container ui-container--narrow text-center">
-          <h2 className="ui-h3">After your visit</h2>
-          <p className="ui-body mx-auto mt-2 max-w-[52ch]">
-            If you&rsquo;d like the same team to keep handling your list, membership is
-            there when you&rsquo;re ready. No obligation either way.
-          </p>
-          <Link href="/membership/plans" className="ui-link mt-2">
-            See plans
-          </Link>
-        </div>
-      </section>
-
-      <Footer />
-    </div>
-  );
-}
-
-/**
  * Shown to a non-member whose introductory visit has been completed.
  * Replaces the previous dead-end "no active membership" state.
  */
@@ -255,13 +206,8 @@ const HERO_TILES = [
 
 function ProspectMembershipFlow({
   postFreeVisit = false,
-  showFreeVisitOffer = false,
-  onAddHome,
 }: {
   postFreeVisit?: boolean;
-  showFreeVisitOffer?: boolean;
-  /** Signed in without a home: the offer's step is adding one, not booking. */
-  onAddHome?: () => void;
 } = {}) {
   const steps = [
     ["Choose a plan", "The level of home support that fits."],
@@ -307,39 +253,6 @@ function ProspectMembershipFlow({
             </div>
           </div>
 
-          {showFreeVisitOffer ? (
-            <div
-              className="ui-card mt-6 flex max-w-[640px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ui-rise"
-              style={{ animationDelay: "60ms" }}
-            >
-              <div>
-                <p className="text-[16px] font-semibold text-[color:var(--ui-ink)]">
-                  {onAddHome ? "A free visit may be available." : "Let's take a look at your to-do list."}
-                </p>
-                <p className="ui-small mt-0.5">Free visit · We go over your list together · No labor included</p>
-              </div>
-              {onAddHome ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    trackEvent("free_visit_cta_clicked", { placement: "membership_hero_add_home" });
-                    onAddHome();
-                  }}
-                  className="ui-btn ui-btn--accent shrink-0"
-                >
-                  Add your home to check availability
-                </button>
-              ) : (
-                <Link
-                  href="/book/free"
-                  onClick={() => trackEvent("free_visit_cta_clicked", { placement: "membership_hero" })}
-                  className="ui-btn ui-btn--accent shrink-0"
-                >
-                  Book your free visit
-                </Link>
-              )}
-            </div>
-          ) : null}
           </div>
 
           {/* Wide screens: the kind of job a visit is for, in four pictures. */}
@@ -435,7 +348,6 @@ export default function MembershipExperience() {
    * drift apart and disagree about whether a visit is free.
    */
   const introState = useFreeVisitEligibility();
-  const { openHome, homeSheet } = useAddHome();
 
   useEffect(() => {
     if (isLoading) return;
@@ -458,8 +370,8 @@ export default function MembershipExperience() {
    * headed "Questions before you become a Member".
    *
    * Only the member branch is retired. For a visitor this is still the
-   * membership sales page, and for a registered non-member it is still the
-   * Free First Visit booking flow, so neither is touched.
+   * membership sales page, and for a registered non-member too (the Free
+   * Visit booking flow it used to show was retired in 2026-12).
    *
    * The plan parameters are the exception. A signup that started from a plan
    * card comes back here as /membership?plan=...&billingCycle=... to resume
@@ -505,34 +417,22 @@ export default function MembershipExperience() {
           </div>
         )}
 
-        {isAuthenticated && !isSubscribed && introState === "eligible" && (
-          <FreeVisitFlow />
-        )}
-
         {isAuthenticated && !isSubscribed && introState === "consumed" && (
           <ProspectMembershipFlow postFreeVisit />
         )}
 
-        {isAuthenticated && !isSubscribed && introState === "ineligible" && (
+        {/* Everyone else who is not a member: the membership sales page. */}
+        {isAuthenticated && !isSubscribed && introState !== "loading" && introState !== "consumed" && (
           <ProspectMembershipFlow />
         )}
 
-        {/* No home on file yet: show the offer, with adding the home as its
-            step. Saving it re-runs the eligibility check; the server decides. */}
-        {isAuthenticated && !isSubscribed && introState === "needs_address" && (
-          <ProspectMembershipFlow showFreeVisitOffer onAddHome={openHome} />
-        )}
-
-        {!isAuthenticated && (
-          <ProspectMembershipFlow showFreeVisitOffer />
-        )}
+        {!isAuthenticated && <ProspectMembershipFlow />}
       </main>
 
-      {/* Every branch but the two that bring their own footer. */}
-      {!isSubscribed && introState !== "eligible" && !(isAuthenticated && introState === "loading") && <Footer />}
+      {/* Every branch but the ones that bring their own footer (or none yet). */}
+      {!isSubscribed && !(isAuthenticated && introState === "loading") && <Footer />}
 
-      {!isSubscribed && introState !== "eligible" && <StickyMobileCTA />}
-      {homeSheet}
+      {!isSubscribed && <StickyMobileCTA />}
     </div>
   );
 }

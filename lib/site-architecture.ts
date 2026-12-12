@@ -79,7 +79,6 @@ export const COMPANY_LINKS = [
 export const BOOKING_LINKS = {
   /* The one definitive plan comparison (mobile redesign, 2026-12); the homepage is for booking. */
   memberships: { label: "Plans", href: "/membership/plans" },
-  freeVisit: { label: "Free Visit", href: "/book/free" },
   /*
    * Customer Experience 4.0: getting work done starts at Book a Handyman,
    * which offers the One-Time Visit (and membership) after the job and time
@@ -97,9 +96,8 @@ export const INFO_PAGE = { label: "About & Information", href: "/info" } as cons
 /**
  * Public navigation (signed out), Website 3.0.
  *
- * Membership leads because it is the business. The free first visit is not a
- * link here because it is the header's one button ("Book free visit"), and
- * two entries for the same action is one decision too many. One-Time and Full
+ * Membership leads because it is the business. (The Free Visit program was
+ * retired; /book/free redirects to Book a Handyman.) One-Time and Full
  * Day go straight to their own tab of /book. Gift is back in the primary nav:
  * it is a real product and visitors could not find it in the footer.
  *
