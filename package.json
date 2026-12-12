@@ -23,6 +23,7 @@
     "test:free-visit-e2e": "node scripts/test_free_visit_e2e.js",
     "test:native-signing-ui": "node scripts/test_native_signing_ui.js",
     "test:gift-ui": "node scripts/test_gift_ui.js",
+    "test:snowfall-ui": "node scripts/test_snowfall_ui.js",
     "test:digital-gift-ui": "node scripts/test_digital_gift_ui.js",
     "test:loyalty-ui": "node scripts/test_loyalty_ui.js",
     "test:signup-address-ui": "node scripts/test_signup_address_ui.js",

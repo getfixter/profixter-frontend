@@ -8,6 +8,7 @@ import KeyboardAware from "./components/KeyboardAware";
 import { PhoneRequiredGate } from "./components/auth/ContactCompletion";
 import SupportChat from "./components/support/SupportChat";
 import FixterStage from "./components/fixter/FixterStage";
+import Snowfall from "./components/seasonal/Snowfall";
 import { siteFontVariables } from "./site-fonts";
 import "./fonts.css";
 import "./globals.css";
@@ -327,6 +328,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=pfProd?
             note in FixterStage about why that list is an allow-list.
           */}
           <FixterStage />
+          {/* Light winter snow until March 20, 2027 (lib/seasonal.ts); decoration only, ignores every tap. */}
+          <Snowfall />
           <CustomerSiteMobileNav />
           {/* The floating customer-support assistant; it decides for itself where it shows. */}
           <SupportChat />

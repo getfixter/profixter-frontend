@@ -1,0 +1,64 @@
+/* Subtle winter snowfall - see app/components/seasonal/Snowfall.tsx. */
+
+.pf-snow {
+  position: fixed;
+  inset: 0;
+  /* Above page content, below every header, bottom bar, chat launcher, popup
+     and dialog (those start at z-index 25+), so flakes never cross a button. */
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  /* The body is zoomed (app/site-scale.css); undo it so flake sizes are real px. */
+  zoom: calc(1 / var(--site-zoom, 1));
+}
+
+/* One full-height, zero-width column per flake. Translating the column by
+   100% of its own height carries the flake from just above the top edge to
+   just below the bottom edge, whatever the screen height or zoom. */
+.pf-snow__col {
+  position: absolute;
+  top: 0;
+  width: 0;
+  height: 100%;
+  animation-name: pf-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.pf-snow__flake {
+  position: absolute;
+  top: -10px;
+  left: 0;
+  display: block;
+  border-radius: 50%;
+  /* A white centre fading to a pale ice blue, softly blurred: reads as a
+     flake on the white pages and on the navy sections, never as a ring. */
+  background: radial-gradient(circle, #ffffff 0%, #e6edf6 45%, #b9c9dd 100%);
+  box-shadow: 0 0 3px 1px rgba(170, 190, 215, 0.35);
+  animation-name: pf-snow-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes pf-snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, calc(100% + 20px), 0); }
+}
+
+@keyframes pf-snow-sway {
+  from { transform: translate3d(calc(var(--pf-sway, 12px) * -1), 0, 0); }
+  to { transform: translate3d(var(--pf-sway, 12px), 0, 0); }
+}
+
+/* Belt and braces: the component already renders nothing in this case. */
+@media (prefers-reduced-motion: reduce) {
+  .pf-snow { display: none; }
+}
+
+/* Never on paper. */
+@media print {
+  .pf-snow { display: none; }
+}

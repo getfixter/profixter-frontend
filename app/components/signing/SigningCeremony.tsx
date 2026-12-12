@@ -332,7 +332,7 @@ export default function SigningCeremony({ token, payload, onExit, exitLabel }: P
       </main>
 
       {/* Sticky action bar: on a phone this is the only control that matters. */}
-      <div className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto flex max-w-3xl gap-2">
           {step !== "review" && (
             <button
