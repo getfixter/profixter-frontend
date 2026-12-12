@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getMonthAvailability, getTimeSlots } from "@/lib/booking-service";
@@ -216,6 +217,7 @@ export default function SlotPicker({
       {byDay !== undefined && visibleDays.length < openDays.length ? (
         <button type="button" className="bk-link bk-more-days" onClick={() => setShowAll(true)} data-action="more-days">
           More days
+          <ChevronDownIcon aria-hidden="true" />
         </button>
       ) : null}
       {byDay !== undefined && openDays.length === 0 && (

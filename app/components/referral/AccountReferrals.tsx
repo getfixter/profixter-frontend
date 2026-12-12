@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckIcon, DocumentDuplicateIcon, InformationCircleIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useState } from "react";
 import "./referral.css";
 import ReferralPopup from "./ReferralPopup";
@@ -107,7 +108,14 @@ export default function AccountReferrals({
         Get up to <b className="rf-card__amount">$149</b> per referral. The Basic plan qualifies, too.
       </p>
       {url ? (
-        <input className="rf-link" readOnly value={url} aria-label="Your referral link" onFocus={(e) => e.currentTarget.select()} data-account-referral-url="" />
+        /* The link and its Copy button as one field, the way a share sheet shows it. */
+        <div className="rf-linkrow">
+          <input className="rf-link" readOnly value={url} aria-label="Your referral link" onFocus={(e) => e.currentTarget.select()} data-account-referral-url="" />
+          <button type="button" className="rf-linkrow__copy" onClick={copy} data-referral-copy="">
+            {shareState === "copied" ? <CheckIcon aria-hidden="true" /> : <DocumentDuplicateIcon aria-hidden="true" />}
+            <span>{shareState === "copied" ? "Copied" : "Copy"}</span>
+          </button>
+        </div>
       ) : error ? (
         <p className="rf-status rf-status--err" role="alert">
           {error}{" "}
@@ -116,22 +124,21 @@ export default function AccountReferrals({
           </button>
         </p>
       ) : null}
-      <div className="acct-card__actions">
+      <div className="rf-actions">
         {canShare ? (
           <button type="button" className="ui-btn ui-btn--accent ui-btn--sm" onClick={share} disabled={!url} data-referral-share-inline="">
-            Share
+            <ShareIcon aria-hidden="true" className="h-[18px] w-[18px]" />
+            Share link
           </button>
         ) : null}
-        <button type="button" className={`ui-btn ${canShare ? "ui-btn--secondary" : "ui-btn--accent"} ui-btn--sm`} onClick={copy} disabled={!url} data-referral-copy="">
-          Copy link
-        </button>
-        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setOpen(true)} data-open-referral="">
+        <button type="button" className="rf-how" onClick={() => setOpen(true)} data-open-referral="">
+          <InformationCircleIcon aria-hidden="true" />
           How it works
         </button>
       </div>
       {shareState === "copied" ? (
         <p className="rf-status rf-status--ok" role="status" data-referral-status="copied">
-          Link copied. Paste it in a text or email to a friend.
+          Link copied. Paste it in a text or email.
         </p>
       ) : shareState === "shared" ? (
         <p className="rf-status rf-status--ok" role="status" data-referral-status="shared">

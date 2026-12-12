@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useAuth } from "@/lib/useAuth";
+import { funnel } from "@/lib/funnel";
+import { trackEvent } from "@/lib/analytics";
 
 const RANK: Record<string, number> = { basic: 1, plus: 2, premium: 3, elite: 4 };
 
@@ -32,7 +34,17 @@ export default function PlanCompareCta({ plan, name }: { plan: string; name: str
     );
   }
   return (
-    <Link className="pc-cta" href={`/join?plan=${plan}`} data-action="choose-plan" data-plan={plan}>
+    <Link
+      className="pc-cta"
+      href={`/join?plan=${plan}`}
+      data-action="choose-plan"
+      data-plan={plan}
+      onClick={() => {
+        // The funnel's "Chose a plan" (the billing cycle is chosen on /join).
+        funnel("plan_selected", { plan });
+        trackEvent("plan_selected", { plan, flow: "plan_compare" });
+      }}
+    >
       Choose {name}
     </Link>
   );

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import API from "@/lib/api";
 import {
   beginSession,
-  fetchSuggestions,
+  fetchSuggestionsOrFail,
   loadPlaces,
   placesConfigured,
   resolveSuggestion,
@@ -164,8 +164,19 @@ export default function AddressField({ value, onChange, onServiceArea, placehold
   const runSearch = useCallback((text: string) => {
     const seq = ++requestSeq.current;
     // Normally loaded already by the first focus; typed before it finished, this waits for it.
-    warmPlaces().then((ok) => (ok ? fetchSuggestions(text, sessionToken.current) : [])).then((next) => {
+    warmPlaces().then((ok) => (ok ? fetchSuggestionsOrFail(text, sessionToken.current) : [])).then((next) => {
       if (seq !== requestSeq.current) return;
+      if (next === null) {
+        // Google refused the lookup (key, quota, outage): every keystroke would
+        // fail the same way, so go straight to typing it out - what they typed
+        // carries over (see the manual effect below).
+        if (mounted.current) {
+          setLookupDown(true);
+          setManual(true);
+          setOpen(false);
+        }
+        return;
+      }
       setSuggestions(next);
       setOpen(next.length > 0);
       setActive(-1);

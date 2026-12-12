@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Header from "@/app/components/sections/Header";
-import Footer from "@/app/components/sections/Footer";
 import HandymanBooker from "@/app/components/booking4/HandymanBooker";
 import { absoluteUrl, DEFAULT_OG_IMAGE } from "@/lib/seo";
 
@@ -21,19 +20,19 @@ export const metadata: Metadata = {
   },
 };
 
-/* Book a Handyman (Customer Experience 4.0): describe, pick a time, sign in, choose how to book, pay. */
+/* Book a Handyman (Customer Experience 4.0): describe, pick a time, sign in, choose how to book, pay.
+   No footer: a checkout path shows only the step in hand (2026-12 refinement). */
 export default function BookHandymanPage() {
   return (
-    <div className="pg-flow min-h-screen bg-white">
+    <div className="pg-flow flex min-h-screen flex-col bg-white">
       <div className="sticky top-0 z-50">
         <Header />
       </div>
-      <main className="ui-section--soft">
+      <main className="ui-section--soft flex-1">
         <Suspense fallback={<div style={{ minHeight: 480 }} />}>
           <HandymanBooker />
         </Suspense>
       </main>
-      <Footer />
     </div>
   );
 }

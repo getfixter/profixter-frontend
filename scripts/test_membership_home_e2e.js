@@ -1,15 +1,16 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- a plain Node script, like the other scripts/ */
 /*
- * The membership homepage and its purchase path (2026-12), end to end in a
- * real browser against the LOCAL PREVIEW stack only (BackEnd
- * scripts/preview/start.js: invented data, fake Stripe, every outbound
- * effect impossible). Phone and desktop.
+ * The membership purchase path (2026-11-30, brought up to the 2026-12 mobile
+ * redesign), end to end in a real browser against the LOCAL PREVIEW stack only
+ * (BackEnd scripts/preview/start.js: invented data, fake Stripe, every
+ * outbound effect impossible). Phone and desktop.
  *
  *   node scripts/preview/start.js --reset --port 5078 --mongo-port 27578 --frontend http://localhost:3178   (BackEnd)
- *   TURBOPACK_ROOT=C:\Users\Taras NEXT_PUBLIC_API_URL=http://localhost:5078 npm run build && npx next start -p 3178
- *   node scripts/test_membership_home_e2e.js http://127.0.0.1:3178 http://localhost:5078 mongodb://127.0.0.1:27578/profixter_preview
+ *   NEXT_PUBLIC_API_URL=http://localhost:5078 npm run build && npx next start -p 3178
+ *   node scripts/test_membership_home_e2e.js http://localhost:3178 http://localhost:5078 mongodb://127.0.0.1:27578/profixter_preview
  *
- * Per width, a new homeowner: homepage (server-rendered plans, no Free Visit)
+ * Per width, a new homeowner: homepage (the booking calendar, no Free Visit)
+ * -> Compare membership plans (/membership/plans, server-rendered prices)
  * -> Choose Plus -> taps a visit time -> Back and forward keep it -> an
  * address outside the area is refused -> refresh keeps everything ->
  * creates an account with a phone code (the preview outbox) -> review shows
@@ -21,19 +22,27 @@
  * chosen time, and every funnel milestone exactly once on the browser's own
  * session. Plus: no availability, an already-covered home, and old links.
  *
- * NETWORK JAIL: only the two local servers are reachable.
+ * NETWORK JAIL: only the two local servers are reachable; anything else is
+ * aborted, and any host not explicitly stubbed (maps, tags, pixels) fails the run.
+ *
+ * Since the 2026-12 redesign the homepage no longer shows the plans or a
+ * monthly/annual switch (the comparison shows both prices). The funnel's
+ * plans_shown is recorded by /membership/plans and plan_selected by its Choose
+ * buttons, once each per session.
  */
 const { chromium, devices } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const { MongoClient } = require(require.resolve("mongodb", { paths: [path.dirname(require.resolve("mongoose", { paths: [path.join(__dirname, "..", "..", "BackEnd")] }))] }));
 
-const BASE = (process.argv[2] || "http://127.0.0.1:3178").replace(/\/$/, "");
+const BASE = (process.argv[2] || "http://localhost:3178").replace(/\/$/, "");
 const API = (process.argv[3] || "http://localhost:5078").replace(/\/$/, "");
 const MONGO = process.argv[4] || "mongodb://127.0.0.1:27578/profixter_preview";
 const SHOTS = process.env.SHOTS_DIR || path.join(process.cwd(), "shots", "membership-home");
 fs.mkdirSync(SHOTS, { recursive: true });
 
+const STUBBED = /(^|\.)(googleapis\.com|gstatic\.com|googletagmanager\.com|google-analytics\.com|clarity\.ms|facebook\.net|facebook\.com|openai\.com|doubleclick\.net)$/;
+const outside = new Set();
 const results = [];
 function check(name, pass, detail = "") {
   results.push({ name, pass: !!pass });
@@ -67,7 +76,9 @@ async function newPage(browser, kind) {
   const blocked = [];
   const errors = [];
   await page.route((url) => !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url.toString()), (r) => {
-    blocked.push(new URL(r.request().url()).host);
+    const host = new URL(r.request().url()).host;
+    blocked.push(host);
+    if (!STUBBED.test(host)) outside.add(host);
     return r.abort();
   });
   page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 160)));
@@ -89,26 +100,27 @@ async function runPurchase(browser, db, kind, phoneDigits) {
   const { ctx, page, errors } = await newPage(browser, kind);
   const W = (n) => `${kind}: ${n}`;
 
-  // Homepage
+  // Homepage: book first; the plans are one link away.
   const res = await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
   check(W("homepage answers 200"), res.status() === 200);
   const html = await (await fetch(`${BASE}/`)).text();
-  check(W("server HTML has one H1 \"Your handyman, every month.\" and all four prices"), (html.match(/<h1[\s>]/g) || []).length === 1 && /<h1[^>]*>Your handyman, every month\.<\/h1>/.test(html.replace(/<\/?span[^>]*>/g, "").replace(/>\s+/g, ">").replace(/\s+</g, "<")) && ["$149", "$249", "$349", "$499"].every((p) => html.includes(p)));
-  // The hero button goes straight to the plan cards.
-  await page.locator('a[data-action="hero-choose-plan"]').click();
-  await page.waitForTimeout(900);
-  check(W("hero \"See plans\" lands on the plan cards"), (await page.locator('a[data-action="hero-choose-plan"]').innerText()).trim() === "See plans" && page.url().endsWith("#plans") && (await page.locator('[data-plan-card="basic"]').boundingBox()).y < (kind === "phone" ? 844 : 860));
-  await page.evaluate(() => window.scrollTo(0, 0));
+  check(W("server HTML has one H1 \"Book a handyman online, 24/7\""), (html.match(/<h1[\s>]/g) || []).length === 1 && /<h1[^>]*>Book a handyman online, 24\/7<\/h1>/.test(html.replace(/<\/?span[^>]*>/g, "").replace(/>\s+/g, ">").replace(/\s+</g, "<")));
+  check(W("the booking calendar is the homepage's first thing"), (await page.locator("[data-home-booker] [data-handyman-booker] .bk-day").count()) >= 4);
   check(W("no Free Visit on the homepage or in its header"), !/book\/free|Free Visit|free visit/i.test(await page.locator("main.mh, header").first().innerText()) && (await page.locator('a[href="/book/free"]').count()) === 0);
-  check(W("One-Time Visit and Full Day keep their booking paths"), (await page.locator('a[data-action="one-time-visit"][href="/book/handyman"]').count()) === 1 && (await page.locator('a[data-action="full-day"][href="/book?visit=full-day"]').count()) === 1);
-  await page.locator('[data-cycle="annual"]').click();
-  check(W("Annual shows yearly prices"), (await page.locator('[data-price="plus"]').innerText()).includes("2,490"));
-  await page.locator('[data-cycle="monthly"]').click();
-  await page.locator('[data-plan-card="plus"]').scrollIntoViewIfNeeded();
-  await sleep(700);
-  await page.screenshot({ path: path.join(SHOTS, `${kind}-home-plans.png`) });
+  check(W("no member lead-time wording on the homepage"), !/7 days|seven days|days ahead|days out/i.test(await page.locator("body").innerText()));
   const sid = await sidOf(page);
   check(W("a funnel session exists"), /^s_[0-9a-f]{32}$/.test(String(sid)), String(sid));
+  await page.locator('a[data-action="compare-plans"]').first().click();
+  await page.waitForURL(/\/membership\/plans/);
+  await page.locator('[data-plan-card="plus"]').waitFor();
+  const plansHtml = await (await fetch(`${BASE}/membership/plans`)).text();
+  check(W("the plan comparison's server HTML has all four monthly and annual prices"), ["$149", "$249", "$349", "$499", "$1,490", "$2,490", "$3,490", "$4,990"].every((p) => plansHtml.includes(p)));
+  check(W("monthly and annual both shown, no switch"), (await page.locator('[data-price="plus"]').innerText()).includes("249") && (await page.locator('[data-annual-price="plus"]').innerText()).includes("2,490") && (await page.locator("[data-cycle]").count()) === 0);
+  check(W("One-Time Visit and Full Day keep their booking path (/book/handyman)"), (await page.locator('a[data-action="book-one-time"][href="/book/handyman"]').count()) === 1 && (await page.locator('a[data-action="book-full-day"][href="/book/handyman"]').count()) === 1);
+  await page.locator('[data-plan-card="plus"]').scrollIntoViewIfNeeded();
+  await sleep(700);
+  await page.screenshot({ path: path.join(SHOTS, `${kind}-plans.png`) });
+  check(W("the same funnel session continues on the plans page"), (await sidOf(page)) === sid);
 
   // Choose Plus
   await page.locator('a[data-action="choose-plan"][data-plan="plus"]').click();
@@ -249,10 +261,10 @@ async function runPurchase(browser, db, kind, phoneDigits) {
   check(W("exactly one first visit, at the chosen day and time"), bookings.length === 1 && ny(bookings[0].date).replace(",", "") === `${chosenDay} ${chosenTime}`, JSON.stringify(bookings.map((b) => ny(b.date))) + ` want ${chosenDay} ${chosenTime}`);
   const events = await db.collection("funnelevents").find({ sid }).sort({ at: 1 }).toArray();
   const count = (n, f = () => true) => events.filter((e) => e.name === n && f(e)).length;
-  const once = ["home_view", "plans_shown", "calendar_opened", "time_chosen", "visit_continue", "details_started", "details_completed", "account_step", "account_ready", "review_shown", "first_visit_confirmed"];
+  const once = ["home_view", "calendar_opened", "time_chosen", "visit_continue", "details_started", "details_completed", "account_step", "account_ready", "review_shown", "first_visit_confirmed"];
   const wrong = once.filter((n) => count(n) !== 1);
   check(W("each milestone appears exactly once on this session"), wrong.length === 0, wrong.map((n) => `${n}=${count(n)}`).join(", "));
-  check(W("plan_selected names Plus monthly"), count("plan_selected", (e) => e.plan === "plus" && e.cycle === "monthly") === 1);
+  check(W("the plans page records plans_shown once and Choose Plus records plan_selected (plan plus) once"), count("plans_shown") === 1 && count("plan_selected", (e) => e.plan === "plus") === 1, `plans_shown=${count("plans_shown")} plan_selected=${count("plan_selected")}`);
   check(W("time_chosen is an explicit tap; visit_continue says the time was picked"), count("time_chosen", (e) => e.how === "tap") === 1 && count("visit_continue", (e) => e.how === "picked") === 1);
   check(W("checkouts: two pages started, one canceled return"), count("checkout_started") === 2 && count("checkout_canceled") === 1);
   check(W("membership_paid once on this session, verdict test (local stack)"), count("membership_paid", (e) => e.kind === "test") === 1 && count("membership_paid") === 1);
@@ -305,7 +317,9 @@ async function runRecovery(browser, db) {
   // An existing member signs in and tries to buy for a home that is already covered.
   {
     const { ctx, page } = await newPage(browser, "desktop");
-    const login = await api("POST", "/api/auth/login", { email: "customer01@example.test", password: "preview-customer-1" });
+    let login = await api("POST", "/api/auth/login", { email: "customer01@example.test", password: "preview-customer-1" });
+    // test_redesign_e2e resets this password mid-run; a preview that ran it has the new one.
+    if (!login.body.token) login = await api("POST", "/api/auth/login", { email: "customer01@example.test", password: "preview-customer-2" });
     const token = login.body.token;
     const me = await api("GET", "/api/auth/me", undefined, token);
     const covered = (me.body.user?.addresses || me.body.addresses || []).find((a) => a.hasActiveSubscription);
@@ -364,22 +378,22 @@ async function runRecovery(browser, db) {
   const s2 = await head("/start?canceled=1&booking_id=6b05e6496df11f0b4a28936a");
   check("a canceled One-Time checkout from the old welcome flow goes to Book a Handyman", /\/book\/handyman\?canceled=1&booking_id=6b05e6496df11f0b4a28936a$/.test(s2.location), JSON.stringify(s2));
   const s3 = await head("/start?canceled=membership");
-  check("a canceled membership checkout from the old welcome flow goes to the plans", /\/\?canceled=membership#plans$/.test(s3.location), JSON.stringify(s3));
+  check("a canceled membership checkout from the old welcome flow goes to the plan comparison", /\/membership\/plans\?canceled=membership$/.test(s3.location), JSON.stringify(s3));
   const l = await head("/landing?utm_source=fb");
   check("/landing still goes to the homepage with its tags", [307, 308].includes(l.status) && /\/\?utm_source=fb/.test(l.location), JSON.stringify(l));
   const r = await head("/r/ABC123");
   check("a referral link still reaches the homepage with its code", /source=referral&ref=ABC123/.test(r.location), JSON.stringify(r));
   const plans = await fetch(`${BASE}/membership/plans`);
   const plansHtml = await plans.text();
-  check("/membership/plans still works and now points search engines to the homepage", plans.status === 200 && /rel="canonical" href="https:\/\/www\.profixter\.com"/.test(plansHtml));
+  check("/membership/plans works and is its own canonical page again (2026-12)", plans.status === 200 && /rel="canonical" href="https:\/\/www\.profixter\.com\/membership\/plans"/.test(plansHtml));
   const free = await fetch(`${BASE}/book/free?source=event`);
   check("/book/free still works for the links that point to it", free.status === 200);
   const join = await (await fetch(`${BASE}/join`)).text();
   check("/join is not indexed", /<meta name="robots" content="noindex, follow"/.test(join));
   const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();
-  check("the sitemap lists the homepage and no longer /membership/plans", /<loc>https:\/\/www\.profixter\.com<\/loc>|<loc>https:\/\/www\.profixter\.com\/<\/loc>/.test(sitemap) && !/membership\/plans</.test(sitemap));
+  check("the sitemap lists the homepage and /membership/plans", /<loc>https:\/\/www\.profixter\.com<\/loc>|<loc>https:\/\/www\.profixter\.com\/<\/loc>/.test(sitemap) && /membership\/plans</.test(sitemap));
   const home = await (await fetch(`${BASE}/`)).text();
-  check("homepage title, description and FAQ markup", /<title>Handyman Membership on Long Island \| Profixter<\/title>/.test(home) && /name="description" content="A local handyman membership for Nassau and Suffolk/.test(home) && /"@type":"FAQPage"/.test(home));
+  check("homepage title, description and FAQ markup", /<title>Book a Handyman Online on Long Island \| Profixter<\/title>/.test(home) && /name="description" content="Book a local handyman online 24\/7 in Nassau and Suffolk/.test(home) && /"@type":"FAQPage"/.test(home));
 }
 
 (async () => {
@@ -398,6 +412,7 @@ async function runRecovery(browser, db) {
     await browser.close();
     await mongo.close();
   }
+  check("network jail: no request went to a host outside the local stack", outside.size === 0, [...outside].join(", "));
   const failed = results.filter((r) => !r.pass);
   console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`);
   process.exit(failed.length ? 1 : 0);

@@ -1,0 +1,86 @@
+/* Visit card (final refinement, 2026-12). Shared by My Account and Book. */
+.vc {
+  background: #fff;
+  border: 1px solid var(--ui-line, #e3e8f0);
+  border-radius: var(--ui-r-md, 14px);
+  overflow: hidden;
+}
+.vc__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 0;
+}
+.vc__when { font-size: 16px; font-weight: 700; color: var(--ui-ink, #0b1628); letter-spacing: -0.01em; }
+.vc__id { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 12.5px; color: var(--ui-text-3, #8a94a6); font-variant-numeric: tabular-nums; }
+.vc__kind { padding: 1px 7px; border-radius: 999px; background: #eef4ff; color: #1d4ed8; font-weight: 600; font-size: 11.5px; }
+.vc__status { flex: none; padding: 3px 9px; border: 1px solid; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.vc__body { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; }
+.vc__task, .vc__line { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 14px; line-height: 1.4; color: var(--ui-ink, #0b1628); }
+.vc__task { font-weight: 600; }
+.vc__line { color: var(--ui-text-2, #4a5568); font-size: 13.5px; }
+.vc__task svg, .vc__line svg { flex: none; width: 17px; height: 17px; margin-top: 1px; color: var(--ui-accent, #306eec); stroke-width: 1.8; }
+.vc__note span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.vc__muted { font-weight: 500; color: var(--ui-text-3, #8a94a6); }
+.vc__actions { display: flex; gap: 6px; padding-top: 2px; }
+.vc__act {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: max(52px, var(--tap, 44px));
+  padding: 6px 4px;
+  border: 1px solid var(--ui-line, #e3e8f0);
+  border-radius: var(--ui-r-sm, 10px);
+  background: var(--ui-bg-soft, #f6f8fb);
+  color: var(--ui-ink, #0b1628);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.vc__act svg { width: 20px; height: 20px; color: var(--ui-accent, #306eec); stroke-width: 1.8; }
+.vc__act:hover { background: #fff; border-color: #cfd8e6; }
+.vc__act:disabled { opacity: 0.55; cursor: not-allowed; }
+.vc__act--danger { color: #b4342b; }
+.vc__act--danger svg { color: #b4342b; }
+.vc__act--primary { background: var(--ui-accent, #306eec); border-color: var(--ui-accent, #306eec); color: #fff; }
+.vc__act--primary svg { color: #fff; }
+.vc__act--wide { flex-direction: row; gap: 8px; }
+.vc__lock { margin: 0; font-size: 12.5px; color: var(--ui-text-3, #8a94a6); }
+
+/* Segmented control (iOS shape): four equal parts, the chosen one raised. */
+.vc-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: var(--ui-r-sm, 10px);
+  background: #eef1f6;
+}
+.vc-seg__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: max(36px, calc(var(--tap, 44px) - 6px));
+  padding: 0 4px;
+  border: 0;
+  border-radius: calc(var(--ui-r-sm, 10px) - 3px);
+  background: transparent;
+  color: var(--ui-text-2, #4a5568);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vc-seg__btn[aria-selected="true"] { background: #fff; color: var(--ui-ink, #0b1628); box-shadow: 0 1px 2px rgba(11, 22, 40, 0.12), 0 1px 6px rgba(11, 22, 40, 0.06); }
+.vc-seg__n { font-size: 11.5px; font-weight: 700; color: var(--ui-text-3, #8a94a6); font-variant-numeric: tabular-nums; }

@@ -254,3 +254,56 @@ a.rf-share { text-decoration: none; }
 .rf-form input:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; border-color: var(--ui-accent); }
 .rf-form__row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 104px; gap: 8px; }
 @media (max-width: 380px) { .rf-form__row { grid-template-columns: minmax(0, 1fr) 64px; } .rf-form__row label:last-child { grid-column: 1 / -1; } }
+
+/* Account card (final refinement, 2026-12): link + Copy as one field, Share, How it works. */
+.rf-linkrow {
+  display: flex;
+  align-items: stretch;
+  margin-top: 10px;
+  border: 1px solid var(--ui-line-2);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg-soft);
+  overflow: hidden;
+}
+.rf-linkrow .rf-link {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-overflow: ellipsis;
+  font-family: var(--ui-font);
+  color: var(--ui-text-2);
+}
+.rf-linkrow__copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--tap, 44px);
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--ui-line-2);
+  background: #fff;
+  color: var(--ui-accent);
+  font-weight: 700;
+  font-size: var(--ui-fs-small);
+  cursor: pointer;
+}
+.rf-linkrow__copy svg { width: 18px; height: 18px; }
+.rf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.rf-how {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--tap, 44px);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ui-text-2);
+  font-weight: 600;
+  font-size: var(--ui-fs-small);
+  cursor: pointer;
+}
+.rf-how svg { width: 18px; height: 18px; color: var(--ui-text-3); }

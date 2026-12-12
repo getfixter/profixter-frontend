@@ -91,7 +91,8 @@ export default function PlanCompare({ oneTimePrice, fullDayPrice }: { oneTimePri
           </li>
         </ul>
         <p className="pc-small">
-          <Link href="/handyman-membership">How a membership works</Link> · <Link href="/gift">Gift a membership</Link>
+          <Link href="/handyman-membership">How a membership works</Link>
+          <Link href="/gift">Gift a membership</Link>
         </p>
       </section>
     </div>

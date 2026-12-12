@@ -826,7 +826,7 @@ async function accountSection() {
     await sleep(1200);
     const visits = await page.locator("[data-acct-visits]").innerText();
     check(W("My Account opens on 'Your visits'"), /Your visits/.test(visits), visits.slice(0, 200));
-    check(W("a visit offers Edit, Reschedule and Cancel"), (await page.locator('[data-action="reschedule-visit"]').count()) >= 1 && (await page.locator('[data-action="cancel-visit"]').count()) >= 1 && /Edit details or photos/.test(visits), visits.replace(/\n/g, " | ").slice(0, 400));
+    check(W("a visit offers Edit, Reschedule and Cancel"), (await page.locator('[data-action="reschedule-visit"]').count()) >= 1 && (await page.locator('[data-action="cancel-visit"]').count()) >= 1 && (await page.locator('[data-action="edit-visit"]').count()) >= 1, visits.replace(/\n/g, " | ").slice(0, 400));
     check(W("member card: Book a visit and Upgrade or downgrade"), (await page.locator('[data-action="change-plan"]').count()) >= 1 && (await page.locator('a[href="/book/handyman"]').count()) >= 1);
     check(W("no sideways scroll on My Account"), (await noSideScroll(page)) <= 1);
     await page.evaluate(() => scrollTo(0, 0));

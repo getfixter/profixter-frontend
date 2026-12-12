@@ -15,7 +15,24 @@
   padding: var(--ui-s3) var(--ui-gutter) max(var(--ui-s8), env(safe-area-inset-bottom));
   color: var(--ui-ink);
 }
-.bk-head { margin-bottom: var(--ui-s3); }
+.bk-head { margin-bottom: var(--ui-s3); display: flex; align-items: center; gap: 6px; }
+.bk-head__text { min-width: 0; }
+/* One back control, top left, like every native app. 44 screen px to tap, ~34 drawn. */
+.bk-back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap, 44px);
+  height: var(--tap, 44px);
+  margin-left: -10px;
+  border: 0;
+  border-radius: var(--ui-r-pill);
+  background: transparent;
+  color: var(--ui-ink);
+  cursor: pointer;
+}
+.bk-back svg { width: 24px; height: 24px; stroke-width: 2.2; }
+.bk-back:hover { background: var(--ui-bg-soft, #f3f5f8); }
 .bk-eyebrow {
   display: inline-flex;
   align-items: center;
@@ -480,3 +497,14 @@
     --pf-support-chat-bottom-mobile: calc(76px + env(safe-area-inset-bottom, 0px) + 12px);
   }
 }
+
+/* "More days": a full 44px tap target without pushing the calendar apart. */
+.bk-more-days {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--tap, 44px);
+  margin: -8px 0;
+  padding: 0 8px 0 0;
+}
+.bk-more-days svg { width: 16px; height: 16px; stroke-width: 2.2; }

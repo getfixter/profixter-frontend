@@ -22,6 +22,7 @@ import "./desktop-scale.css";
 import "./pages.css";
 /* Last: the one site-wide scale factor and its readable floor (compact pass). */
 import "./site-scale.css";
+import "./refine.css";
 import { DEFAULT_OG_IMAGE, PROFIXTER_STRUCTURED_DATA, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { META_PIXEL_ID } from "@/lib/meta-config";
 import AttributionCapture from "./components/AttributionCapture";

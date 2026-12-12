@@ -335,7 +335,7 @@ function ProspectMembershipFlow({
                   onClick={() => trackEvent("free_visit_cta_clicked", { placement: "membership_hero" })}
                   className="ui-btn ui-btn--accent shrink-0"
                 >
-                  Book Your Free Visit
+                  Book your free visit
                 </Link>
               )}
             </div>

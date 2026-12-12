@@ -8,8 +8,19 @@ import { usePathname, useRouter } from "next/navigation";
 import { BOOKING_LINKS, INFO_PAGE, MAIN_NAV_LINKS } from "@/lib/site-architecture";
 import { getCustomerHomePath, getRoleLandingPath, hasActiveMembership } from "@/lib/auth-routing";
 import Wordmark from "@/app/components/ui/Wordmark";
+import {
+  BuildingOffice2Icon,
+  CalendarDaysIcon,
+  GiftIcon,
+  HomeIcon,
+  InformationCircleIcon,
+  PhoneIcon,
+  RectangleStackIcon,
+  UserCircleIcon,
+} from "@heroicons/react/24/outline";
 
-type NavLink = { label: string; href: string; meta?: string };
+type NavIcon = typeof HomeIcon;
+type NavLink = { label: string; href: string; meta?: string; icon?: NavIcon };
 
 const noopSubscribe = () => () => {};
 
@@ -93,22 +104,22 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
   const sheetPrimary: NavLink[] = useMemo(() => {
     if (isAuthenticated) {
       return [
-        { label: "Book a handyman", href: bookHref },
-        { label: "My visits & account", href: "/account" },
-        { label: "Compare plans", href: "/membership/plans" },
+        { label: "Book a handyman", href: bookHref, icon: CalendarDaysIcon },
+        { label: "My visits & account", href: "/account", icon: UserCircleIcon },
+        { label: "Compare plans", href: "/membership/plans", icon: RectangleStackIcon },
       ];
     }
     return [
-      { label: "Book a handyman", href: bookHref },
-      { label: "Compare plans", href: "/membership/plans" },
+      { label: "Book a handyman", href: bookHref, icon: CalendarDaysIcon },
+      { label: "Compare plans", href: "/membership/plans", icon: RectangleStackIcon },
     ];
   }, [isAuthenticated, bookHref]);
 
   const sheetSecondary: NavLink[] = [
-    { label: "Home", href: homeHref },
-    { label: "Gift a membership", href: "/gift" },
-    { label: "Projects", href: "/projects" },
-    INFO_PAGE,
+    { label: "Home", href: homeHref, icon: HomeIcon },
+    { label: "Gift a membership", href: "/gift", icon: GiftIcon },
+    { label: "Projects", href: "/projects", icon: BuildingOffice2Icon },
+    { ...INFO_PAGE, icon: InformationCircleIcon },
   ];
 
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
@@ -322,6 +333,7 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
                   {sheetPrimary.map((item, i) => (
                     <li key={item.label} style={{ ["--i" as string]: i }}>
                       <Link href={item.href} onClick={closeMenu} className="hd-sheet__row" aria-current={isActive(item.href) ? "page" : undefined}>
+                        {item.icon ? <item.icon className="hd-sheet__icon" aria-hidden="true" /> : null}
                         <span>{item.label}</span>
                         {item.meta ? <span className="hd-sheet__meta">{item.meta}</span> : null}
                         <svg className="hd-sheet__chev" width="8" height="12" viewBox="0 0 8 12" aria-hidden="true">
@@ -336,12 +348,16 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
                   {sheetSecondary.map((item) => (
                     <li key={item.label}>
                       <Link href={item.href} onClick={closeMenu}>
+                        {item.icon ? <item.icon className="hd-sheet__icon hd-sheet__icon--sm" aria-hidden="true" /> : null}
                         {item.label}
                       </Link>
                     </li>
                   ))}
                   <li>
-                    <a href="tel:+16315991363">Call 631-599-1363</a>
+                    <a href="tel:+16315991363">
+                      <PhoneIcon className="hd-sheet__icon hd-sheet__icon--sm" aria-hidden="true" />
+                      Call 631-599-1363
+                    </a>
                   </li>
                 </ul>
               </nav>
@@ -362,14 +378,11 @@ export default function Header({ entry = false, onLeave }: { entry?: boolean; on
                     </button>
                   </>
                 ) : (
-                  <>
-                    <Link href={bookHref} onClick={closeMenu} className="ui-btn ui-btn--primary ui-btn--block">
-                      Book a handyman
-                    </Link>
-                    <Link href="/signin" onClick={closeMenu} className="ui-btn ui-btn--secondary ui-btn--block">
-                      Sign in
-                    </Link>
-                  </>
+                  /* Book a handyman is the first row above; the foot only signs in. */
+                  <Link href="/signin" onClick={closeMenu} className="ui-btn ui-btn--secondary ui-btn--block">
+                    <UserCircleIcon className="h-5 w-5" aria-hidden="true" />
+                    Sign in
+                  </Link>
                 )}
               </div>
             </div>

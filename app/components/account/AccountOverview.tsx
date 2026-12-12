@@ -51,6 +51,20 @@ import { formatPhoneInput } from "@/lib/auth2";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import {
+  ArrowRightStartOnRectangleIcon,
+  ArrowsUpDownIcon,
+  CalendarDaysIcon,
+  ClockIcon,
+  CreditCardIcon,
+  EnvelopeIcon,
+  IdentificationIcon,
+  LockClosedIcon,
+  PhoneIcon,
+  PlusIcon,
+  SparklesIcon,
+  UserCircleIcon,
+} from "@heroicons/react/24/outline";
 
 import GiftCallout from "@/app/components/gift/GiftCallout";
 import AccountReferrals from "@/app/components/referral/AccountReferrals";
@@ -61,7 +75,7 @@ import ChangePlanSheet from "./ChangePlanSheet";
 import InstallAppCard from "@/app/components/pwa/InstallAppCard";
 import { AddHomeCard, NamePromptCard } from "./ProfilePrompts";
 import { getPrimaryFixter } from "@/lib/fixter";
-import { PUBLIC_CONTACT_EMAIL, PUBLIC_CONTACT_MAILTO } from "@/lib/contact";
+import { PUBLIC_CONTACT_MAILTO } from "@/lib/contact";
 import { BUSINESS_PHONE_DISPLAY, BUSINESS_PHONE_E164 } from "@/lib/seo";
 import { ONE_TIME_FALLBACK } from "@/lib/business";
 import { BOOKING_LINKS } from "@/lib/site-architecture";
@@ -326,7 +340,7 @@ export default function AccountOverview({
           <div className="min-w-0">
             <h1 className="acct-hello__title">{firstName ? `Hello, ${firstName}` : "Welcome to Profixter"}</h1>
             <p className="acct-hello__meta">
-              {[contactLine, addresses.length > 1 ? "" : addressLine(address)].filter(Boolean).join(" · ") ||
+              {[contactLine, addresses.length > 1 || covered ? "" : addressLine(address)].filter(Boolean).join(" · ") ||
                 "Your account"}
             </p>
           </div>
@@ -376,34 +390,25 @@ export default function AccountOverview({
               </p>
 
               {/*
-                Benefits, read from the shared plan table rather than written
-                out here, so this cannot promise something the plan pages do
-                not. Nothing is shown at all when the plan is unknown.
-              */}
-              {plan ? (
-                <ul className="ui-checks acct-benefits">
-                  {plan.features.map((feature) => (
-                    <li key={feature}>{feature}</li>
-                  ))}
-                </ul>
-              ) : null}
-
-              {/*
                 The allowance, only when the server actually told us. A
                 "0 of 0" line invented from missing data reads as a fault.
+                (The benefit list lives on the plan page: here it was the
+                same three lines on every visit.)
               */}
               {typeof next?.bookingLimit === "number" && next.bookingLimit > 0 ? (
-                <p className="ui-small mt-4">
+                <p className="acct-allowance" data-allowance>
+                  <CalendarDaysIcon aria-hidden="true" />
                   {next.activeCount || 0} of {next.bookingLimit} {next.bookingLimit === 1 ? "visit" : "visits"} booked
-                  right now
                 </p>
               ) : null}
 
-              <div className="acct-card__actions">
-                <Link href="/book/handyman" className={buttonClass({ variant: "primary" })} data-action="acct-book">
-                  Book a visit
-                </Link>
+              <Link href="/book/handyman" className={buttonClass({ variant: "primary", block: true })} data-action="acct-book">
+                <PlusIcon aria-hidden="true" className="h-5 w-5" />
+                Book a visit
+              </Link>
 
+              {/* Everything else about the plan, one tap each, icon first. */}
+              <div className="acct-quick" role="group" aria-label="Membership">
                 {/* Mobile redesign (2026-12): price and start date shown before anything changes. */}
                 {isLive(subscription) && subscription?.stripeManaged && !subscription?.cancelAtPeriodEnd ? (
                   <button
@@ -412,28 +417,27 @@ export default function AccountOverview({
                       setPlanNotice("");
                       setChangePlanOpen(true);
                     }}
-                    className={buttonClass({ variant: "secondary" })}
+                    className="acct-quick__btn"
                     data-action="change-plan"
                   >
-                    Upgrade or downgrade
+                    <ArrowsUpDownIcon aria-hidden="true" />
+                    <span>Change plan</span>
                   </button>
                 ) : null}
-
                 {/*
-                  Manage Plan goes to OUR summary first and then the Stripe
-                  portal: change plan, switch monthly and yearly, update the
-                  card, see invoices. Only rendered when a real subscription
-                  sits behind it — a gift has no billing to manage, and a
-                  button that opens an error is worse than no button.
+                  Billing goes to OUR summary first and then the Stripe portal:
+                  card, invoices, cancel. Only when a real subscription sits
+                  behind it - a gift has no billing to manage.
                 */}
                 {isLive(subscription) ? (
-                  <button type="button" onClick={openManagePlan} className={buttonClass({ variant: "ghost" })}>
-                    Billing &amp; invoices
+                  <button type="button" onClick={openManagePlan} className="acct-quick__btn" data-action="billing">
+                    <CreditCardIcon aria-hidden="true" />
+                    <span>Billing</span>
                   </button>
                 ) : null}
-
-                <button type="button" onClick={() => onSwitchTab("plan")} className={buttonClass({ variant: "ghost" })}>
-                  Plan details &amp; Loyalty
+                <button type="button" onClick={() => onSwitchTab("plan")} className="acct-quick__btn" data-action="plan-details">
+                  <SparklesIcon aria-hidden="true" />
+                  <span>Loyalty</span>
                 </button>
               </div>
 
@@ -578,13 +582,15 @@ export default function AccountOverview({
             {[
               {
                 label: "Personal information",
-                hint: "Name, contact details, homes, text and email choices",
+                hint: "Name, contact, homes, messages",
+                icon: UserCircleIcon,
                 onClick: () => onSwitchTab("personal"),
               },
-              { label: "Visit history", hint: "Past and upcoming", href: "/book#your-visits" },
+              { label: "Visit history", hint: "Past and upcoming", icon: ClockIcon, href: "/book#your-visits" },
               {
-                label: "Membership details",
-                hint: covered ? "Plan, status, changes" : "Plans, gifts you sent or received",
+                label: covered ? "Membership details" : "Membership",
+                hint: covered ? "Plan, renewal, cancel" : "Plans, gifts you sent or received",
+                icon: IdentificationIcon,
                 onClick: () => onSwitchTab("plan"),
               },
               /*
@@ -593,11 +599,13 @@ export default function AccountOverview({
                 receipts page to send anybody to. Only offered when there is a
                 subscription behind it.
               */
-              ...(isLive(subscription)
+              /* A member reaches billing from the Billing tile on the plan card. */
+              ...(isLive(subscription) && !covered
                 ? [
                     {
                       label: "Billing & invoices",
-                      hint: "Card, receipts, plan changes",
+                      hint: "Card, receipts",
+                      icon: CreditCardIcon,
                       /*
                        * The same door as Manage Plan, so there is one path to
                        * Stripe and one place a portal session is created.
@@ -606,11 +614,13 @@ export default function AccountOverview({
                     },
                   ]
                 : []),
-              { label: "Password & security", hint: "Password, delete account", onClick: () => onSwitchTab("password") },
+              { label: "Password & security", hint: "Password, delete account", icon: LockClosedIcon, onClick: () => onSwitchTab("password") },
             ].map((item) => {
+              const Icon = item.icon;
               const inner = (
                 <>
-                  <span className="min-w-0">
+                  <Icon aria-hidden="true" className="acct-row__icon" />
+                  <span className="min-w-0 flex-1">
                     <span className="acct-row__label">{item.label}</span>
                     <span className="acct-row__hint">{item.hint}</span>
                   </span>
@@ -635,6 +645,7 @@ export default function AccountOverview({
             })}
             <li>
               <button type="button" onClick={onLogout} className="acct-row acct-row--danger">
+                <ArrowRightStartOnRectangleIcon aria-hidden="true" className="acct-row__icon" />
                 <span className="acct-row__label">Log out</span>
               </button>
             </li>
@@ -703,9 +714,6 @@ export default function AccountOverview({
                 <p className="ui-num text-[14px] font-medium text-[color:var(--ui-text-2)]">{fixter.phoneDisplay}</p>
               </div>
             </div>
-            <p className="acct-card__text">
-              Questions about the work or your home? {fixter.firstName} is your go-to.
-            </p>
           </section>
         ) : null}
 
@@ -713,13 +721,14 @@ export default function AccountOverview({
           <h2 id="acct-help" className="acct-label">
             Need help?
           </h2>
-          <p className="acct-card__text !mt-1">Call or email and a person will get back to you.</p>
-          <div className="mt-3 flex flex-col gap-1">
-            <a href={`tel:${BUSINESS_PHONE_E164}`} className={buttonClass({ variant: "secondary", size: "sm", block: true })}>
-              {BUSINESS_PHONE_DISPLAY}
+          <div className="acct-quick acct-quick--2 mt-2">
+            <a href={`tel:${BUSINESS_PHONE_E164}`} className="acct-quick__btn" data-action="call-office">
+              <PhoneIcon aria-hidden="true" />
+              <span>{BUSINESS_PHONE_DISPLAY}</span>
             </a>
-            <a href={PUBLIC_CONTACT_MAILTO} className={buttonClass({ variant: "ghost", size: "sm", block: true, className: "break-all" })}>
-              {PUBLIC_CONTACT_EMAIL}
+            <a href={PUBLIC_CONTACT_MAILTO} className="acct-quick__btn" data-action="email-office">
+              <EnvelopeIcon aria-hidden="true" />
+              <span>Email us</span>
             </a>
           </div>
         </section>

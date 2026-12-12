@@ -455,6 +455,8 @@ async function smallTargets(page, sel) {
     const text = await page.locator("[data-pay-state=open]").innerText();
     check("pay: shows the visit's day, time and street, and the offer and price", /December 3 at 10:00 AM/.test(text) && /12 Demo Lane/.test(text) && /One-Time Visit · \$99/.test(text));
     check("pay: shows no email or phone", !/@example\.test|555-0142/.test(text));
+    /* The Admin step may name the member lead time; the customer's page never does (owner rule, 2026-12). */
+    check("pay: no member lead-time wording on the customer's page", !/7 days|seven days|days ahead|days out|days in advance/i.test(await page.locator("main, body").first().innerText()));
     check("pay: Pay is off until the terms are ticked", await page.locator("[data-action=pay]").isDisabled());
     check("pay: the terms say what is agreed and link to them", /no membership and no recurring charge/.test(text) && (await page.locator("[data-conversion-terms] a[href='/terms']").count()) === 1);
     await page.screenshot({ path: path.join(SHOTS, "pay-open-390.png") });

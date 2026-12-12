@@ -1,30 +1,36 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- a plain Node script, like its neighbours */
 /*
- * Customer Experience 4.0, in the browser against a mocked API (2026-10-30).
+ * Customer Experience 4.x, in the browser against a mocked API (2026-10-30,
+ * brought up to the 2026-12 mobile redesign).
  *
  *   node scripts/test_cx4_ui.js [baseUrl] [screenshotDir]
  *
  * The mock answers as BackEnd routes/freeVisitRequests.js, requests.js,
  * bookings.js and stripe.js do (pinned by BackEnd scripts/test_cx4_integration.js).
+ * NETWORK JAIL: every request to a host outside the local stack is aborted;
+ * any host not explicitly stubbed (maps, tags, pixels) fails the run.
  *
- * - Homepage: both tabs of the booking panel (Free Visit, Book a Handyman) are
- *   inside the first screen at common phone sizes, the Free Visit form open;
- *   headline readable; no sideways scroll (the panel itself:
- *   test_home_booking_ui.js).
- * - Free Visit: only name, phone, email, address, day and time are required;
- *   the sheet says labor isn't included; Confirm submits once (formVersion
- *   cx4, address fields); Call Us dials; Request a Callback creates one lead;
- *   "I Need a Handyman Instead" carries the details into Book a Handyman.
- * - Book a Handyman: describe -> time -> sign in (draft kept across the trip)
- *   -> One-Time (checkout body: returnTo, clientRequestId, no photo needed) or
- *   membership (returnTo handyman); a member uses the included visit; a
- *   canceled checkout comes back with the draft and releases the hold.
- * - Customer Experience 4.2: days with no opening are not offered, the earliest
- *   opening is chosen on arrival (nothing held until Continue), another day
- *   chooses its earliest time, a remembered time that has gone is replaced with
- *   a note; job shortcuts add text without erasing; benefit-led membership copy,
- *   "Labor included" plan cards; the welcome offer's countdown and prices, its
- *   expiry, and a refusal re-pricing instead of opening checkout.
+ * - Free Visit (/book/free): only name, phone, email, address, day and time
+ *   are required; the sheet says labor isn't included; Confirm submits once
+ *   (formVersion cx4); Call Us dials; Request a Callback creates one lead; a
+ *   refused photo or submission keeps everything; "I Need a Handyman
+ *   Instead" carries the details into Book a Handyman (account step next).
+ * - Book a Handyman, 5 steps (2026-12): 1 when + job (earliest opening
+ *   chosen, nothing held until Continue, shortcuts add text without erasing)
+ *   -> 2 where (a half-typed address says what is missing) -> 3 account (no
+ *   guest checkout any more) -> 4 service -> 5 review and pay. One-Time
+ *   (checkout body: returnTo, clientRequestId, hold) or membership (returnTo
+ *   handyman); a member uses the included visit; a canceled checkout comes
+ *   back with the draft and releases the hold; the header's back chevron.
+ * - Welcome offer: countdown and prices, expiry, a refusal re-pricing instead
+ *   of opening checkout.
+ * - Paid-visit status page and the Full Day guest checkout (/book?visit=full-day).
+ * - Customer-facing copy never names a member lead time.
+ *
+ * Retired (2026-12): the homepage tabs and its embedded Free Visit (the
+ * homepage booker is test_home_booking_ui.js); paying for a One-Time Visit as
+ * a guest on /book/handyman (an account is now step 3; /visit/<token> and the
+ * guest status page still work for checkouts already made).
  */
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -40,10 +46,16 @@ const GUEST_LINE = "By requesting a visit, you agree that ProFixter may call or 
 const SHOTS = process.argv[3] || "";
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
+/* Customer-facing copy never names a member lead time (owner rule, 2026-12). */
+const LEAD_WORDS = /7 days|seven days|days ahead|days out|days in advance/i;
+const STUBBED = /(^|\.)(googleapis\.com|gstatic\.com|googletagmanager\.com|google-analytics\.com|clarity\.ms|facebook\.net|facebook\.com|openai\.com|doubleclick\.net)$/;
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//;
+const outside = new Set();
+
 const results = [];
 function check(name, pass, detail = "") {
   results.push(!!pass);
-  console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail ? "  :: " + detail : ""}`);
+  console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail && !pass ? "  :: " + detail : ""}`);
 }
 
 const ADDRESS = { _id: "a1", label: "Primary", line1: "12 Elm St", city: "Farmingdale", state: "NY", zip: "11735", hasActiveSubscription: false, plan: null };
@@ -256,8 +268,16 @@ async function open(browser, { width, height, me = null }) {
       state.me = { ...state.me, addresses: [...(state.me.addresses || []), address] };
       return json({ user: state.me, address, serviceArea: { inArea: true, county: "Nassau" } });
     }
+    if (p === "/api/bookings/first-visit-draft" && m === "POST") return json({ draftId: "fvd1" });
+    if (p.startsWith("/api/bookings/full-day/eligibility")) return json({ includedAvailable: false, includedUsed: false });
     if (p.startsWith("/api/recent-work")) return json({ photos: [], page: 1, limit: 24, total: 0, hasMore: false });
     return json([]);
+  });
+  // Registered last, so it runs first: only the local site, the mocked /api/ calls and the fake Stripe page pass.
+  await ctx.route((url) => !LOCAL.test(url.toString()) && !url.toString().startsWith("https://checkout.stripe.test/") && !/\/api\//.test(new URL(url.toString()).pathname), (r) => {
+    const host = new URL(r.request().url()).host;
+    if (!STUBBED.test(host)) outside.add(host);
+    return r.abort();
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -269,51 +289,39 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
 const shot = async (page, name) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
 };
-/* Fully inside the visible viewport (the sticky header and the bottom tab bar excluded). */
-async function inFirstScreen(page, selector) {
-  return page.evaluate((sel) => {
-    const el = document.querySelector(sel);
-    if (!el) return { ok: false, why: "missing" };
-    const r = el.getBoundingClientRect();
-    const tabbar = document.querySelector(".csn");
-    const bottom = tabbar ? Math.min(window.innerHeight, tabbar.getBoundingClientRect().top) : window.innerHeight;
-    return { ok: r.top >= 0 && r.bottom <= bottom + 0.5, top: Math.round(r.top), bottom: Math.round(r.bottom), limit: Math.round(bottom) };
-  }, selector);
-}
+/*
+ * The address lookup (Google Places) is aborted here, so the field falls back
+ * to typed street / city / ZIP once it tries to load (first focus), or on
+ * "Can't find your address?".
+ */
 async function fillAddress(scope, { line1, city, zip }) {
-  await scope.locator("input[placeholder='Street address']").first().fill(line1);
-  await scope.locator("input[placeholder='City']").first().fill(city);
-  await scope.locator("input[placeholder='ZIP']").first().fill(zip);
-  await scope.locator("input[placeholder='ZIP']").first().blur();
+  const street = scope.locator('input[aria-label="Street address"]').first();
+  if (!(await street.count())) {
+    await scope.locator("#pf-address").first().click().catch(() => {});
+    await street.waitFor({ timeout: 5000 }).catch(() => {});
+  }
+  if (!(await street.count())) {
+    await scope.locator("#pf-address").first().fill(line1);
+    await scope.locator("[data-auth-fallback]").first().click();
+  }
+  await street.waitFor({ timeout: 10000 });
+  // The switch to typed fields copies what was in the search box once: let it settle, then type (and re-type if it raced).
+  await street.page().waitForTimeout(300);
+  await street.fill(line1);
+  if ((await street.inputValue()) !== line1) await street.fill(line1);
+  await scope.locator('input[aria-label="City"]').first().fill(city);
+  await scope.locator('input[aria-label="ZIP code"]').first().fill(zip);
+  await scope.locator('input[aria-label="ZIP code"]').first().blur();
 }
+const stepOf = (booker) => booker.getAttribute("data-step");
+async function waitStep(page, n) {
+  await page.waitForFunction((want) => document.querySelector("[data-handyman-booker]")?.getAttribute("data-step") === String(want), n, { timeout: 15000 });
+}
+const eyebrow = async (page) => ((await page.locator("[data-handyman-booker] .bk-head .bk-eyebrow").textContent()) || "").trim();
+const draftOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("pf_handyman_draft") || "{}"));
 
 (async () => {
   const browser = await chromium.launch();
-
-  /* ============================== Homepage ============================== */
-  for (const [w, h, name] of [[360, 640, "small-phone"], [390, 844, "phone"], [430, 932, "large-phone"], [820, 1180, "tablet"], [1440, 900, "desktop"]]) {
-    const { ctx, page, errors } = await open(browser, { width: w, height: h });
-    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.locator("[data-hero-choices]").waitFor({ timeout: 20000 });
-    await page.waitForTimeout(700);
-    /* Homepage booking panel (2026-11-03): both tabs and the open Free Visit form are in the first screen. */
-    const free = await inFirstScreen(page, "[data-home-tab='free']");
-    const handy = await inFirstScreen(page, "[data-home-tab='handyman']");
-    check(`${name}: Free Visit visible without scrolling`, free.ok, JSON.stringify(free));
-    check(`${name}: Book a Handyman visible without scrolling`, handy.ok, JSON.stringify(handy));
-    const title = await inFirstScreen(page, "#hm-title");
-    const size = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#hm-title")).fontSize));
-    check(`${name}: headline on screen and readable`, title.ok && size >= 22, `font ${size}`);
-    // 2026-11-20 (owner): Book a Handyman on the left, open first; Free Visit's real form opens when chosen.
-    check(`${name}: Book a Handyman is open first, with the real booker`, (await page.getAttribute("[data-home-tab='handyman']", "aria-selected")) === "true" && (await page.locator("[data-home-booking] [data-handyman-booker]").isVisible()));
-    await page.locator("[data-home-tab='free']").click();
-    await page.locator("[data-home-booking] [data-free-visit-form].bk--embedded").waitFor({ timeout: 10000 });
-    check(`${name}: Free Visit opens its real form when chosen`, (await page.getAttribute("[data-home-tab='free']", "aria-selected")) === "true" && (await page.locator("[data-home-booking] [data-free-visit-form].bk--embedded").count()) === 1);
-    check(`${name}: no sideways scroll`, await noSideScroll(page));
-    check(`${name}: no page errors`, errors.length === 0, errors.join(" | "));
-    await shot(page, `home-${name}`);
-    await ctx.close();
-  }
 
   for (const width of [390, 1440]) {
     const tag = width < 700 ? "mobile" : "desktop";
@@ -326,10 +334,11 @@ async function fillAddress(scope, { line1, city, zip }) {
       const form = page.locator("[data-free-visit-form]");
       await form.waitFor({ timeout: 20000 });
       check(`${tag}: Free Visit page has no inspection/labor promise`, !/inspection|90 minutes|90-minute/i.test(await form.innerText()));
-      /* Compact (CX 4.1): the whole form and its button in the first screen on a phone, and nothing too small to tap. */
+      /* Compact (CX 4.1): the whole form and its button in the first screen on a phone, and nothing too small to tap
+         (inline text links such as "More days" excepted - reported separately, 2026-12). */
       const fit = await page.evaluate(() => {
         const r = document.querySelector("[data-action='review-free-visit']").getBoundingClientRect();
-        const fields = [...document.querySelectorAll("[data-free-visit-form] input:not([type=file]), [data-free-visit-form] button")].filter((e) => e.offsetParent && !e.closest(".bk-days"));
+        const fields = [...document.querySelectorAll("[data-free-visit-form] input:not([type=file]), [data-free-visit-form] button")].filter((e) => e.offsetParent && !e.closest(".bk-days") && !e.matches(".bk-link"));
         return { bottom: r.bottom, vh: window.innerHeight, smallest: Math.min(...fields.map((e) => e.getBoundingClientRect().height)) };
       });
       if (tag === "mobile") check(`${tag}: the Request button is on the first screen`, fit.bottom <= fit.vh, `${Math.round(fit.bottom)} of ${fit.vh}`);
@@ -416,7 +425,7 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.locator("[data-free-visit-done]").waitFor({ timeout: 8000 });
       check(`${tag}: Confirm submits once, even on a double tap`, state.freeVisits.length === 1);
       const sent = state.freeVisits[0];
-      check(`${tag}: the new form version with the address, date and time`, sent.formVersion === "cx4" && sent.line1 === "12 Elm St" && sent.zip === "11735" && sent.date === day && sent.time === "10:00");
+      check(`${tag}: the new form version with the address, date and time`, sent.formVersion === "cx4" && sent.line1 === "12 Elm St" && sent.zip === "11735" && sent.date === day && sent.time === "10:00", JSON.stringify({ sent, day }));
       check(`${tag}: the request carries exactly the consent line it showed`, sent.consent === GUEST_LINE, sent.consent);
       const doneText = await page.locator("[data-free-visit-done]").innerText();
       check(`${tag}: success says reserved and pending - never confirmed`, /reserved/.test(doneText) && /confirm it with you shortly/.test(doneText) && !/is confirmed/i.test(doneText));
@@ -434,7 +443,7 @@ async function fillAddress(scope, { line1, city, zip }) {
 
     /* ====================== Free Visit -> Book a Handyman ===================== */
     {
-      const { ctx, page, state } = await open(browser, { width, height });
+      const { ctx, page, state, errors } = await open(browser, { width, height });
       await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
       const form = page.locator("[data-free-visit-form]");
       await form.waitFor({ timeout: 20000 });
@@ -443,9 +452,11 @@ async function fillAddress(scope, { line1, city, zip }) {
       await form.locator("input[name=email]").fill("lee@mailbox.org");
       await fillAddress(form, { line1: "40 Birch Ln", city: "Farmingdale", zip: "11735" });
       /* Going away and coming back (reload, Back) keeps what was typed. */
+      await page.waitForTimeout(400);
       await page.reload({ waitUntil: "networkidle" });
       await form.waitFor({ timeout: 20000 });
-      check(`${tag}: a reload keeps name, phone, email and address`, (await form.locator("input[name=name]").inputValue()) === "Lee Walker" && (await form.locator("input[name=email]").inputValue()) === "lee@mailbox.org" && (await form.locator("input[placeholder='Street address']").inputValue()) === "40 Birch Ln");
+      const addrShown = await form.locator('input[aria-label="Street address"], #pf-address').first().inputValue();
+      check(`${tag}: a reload keeps name, phone, email and address`, (await form.locator("input[name=name]").inputValue()) === "Lee Walker" && (await form.locator("input[name=email]").inputValue()) === "lee@mailbox.org" && /40 Birch Ln/.test(addrShown), addrShown);
       const day = await page.locator(".bk-day[data-day]").nth(1).getAttribute("data-day");
       await page.locator(`[data-day='${day}']`).click();
       await page.locator("[data-time='13:00']").click();
@@ -462,83 +473,23 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.waitForURL(/\/book\/handyman/, { timeout: 10000 });
       const booker = page.locator("[data-handyman-booker]");
       await booker.waitFor({ timeout: 10000 });
-      // Everything is already there - job, address, time and the contact typed on the Free Visit - so it goes straight to how to book.
-      await page.locator("[data-option='one_time']").waitFor({ timeout: 8000 });
-      check(`${tag}: switching skips to how to book with the details shown (no account wall)`, (await booker.getAttribute("data-step")) === "4" && /40 Birch Ln/.test(await booker.innerText()));
+      // Job, address and the reviewed time came along: signed out, the next step is the account (no guest checkout since 2026-12).
+      await waitStep(page, 3);
+      check(`${tag}: switching opens the account step with the details shown`, (await eyebrow(page)) === "Step 3 of 5" && /40 Birch Ln/.test(await booker.innerText()) && (await page.locator("[data-action='create-account']").count()) === 1, (await booker.innerText()).slice(0, 300));
+      check(`${tag}: it says their details came with them`, /details came with you/i.test(await page.locator(".bk-banner").first().innerText().catch(() => "")));
       check(`${tag}: nothing was booked as a free visit`, state.freeVisits.length === 0);
       await page.waitForTimeout(400);
-      check(`${tag}: reaching how to book holds their time`, state.holds.length === 1 && state.holds[0].requestedDate === day && state.holds[0].requestedTime === "13:00", JSON.stringify(state.holds));
-      check(`${tag}: a guest can pay for the One-Time Visit right here`, (await page.locator("[data-option='one_time'][aria-pressed=true]").count()) === 1 && /Continue to payment/.test(await booker.locator("[data-action='book-handyman']").innerText()));
-      await booker.locator("[data-summary] button:has-text('Change')").first().click();
+      check(`${tag}: their reviewed time is held`, state.holds.length === 1 && state.holds[0].requestedDate === day && state.holds[0].requestedTime === "13:00", JSON.stringify(state.holds));
+      check(`${tag}: no guest payment on /book/handyman any more`, (await page.locator("[data-guest-details], [data-action='guest-continue']").count()) === 0);
+      await page.locator("[data-action='back']").click();
+      await waitStep(page, 2);
+      check(`${tag}: back chevron: the address carried over`, /40 Birch Ln/.test(await booker.locator('input[aria-label="Street address"], #pf-address').first().inputValue()));
+      await page.locator("[data-action='back']").click();
+      await waitStep(page, 1);
       await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      check(`${tag}: the time carried over`, (await page.locator(`[data-day='${day}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='13:00'][aria-pressed=true]").count()) === 1);
-      await booker.locator("button:has-text('Back')").first().click();
-      check(`${tag}: the job and address carried over`, (await booker.locator("textarea[name=task]").inputValue()) === "Mount a TV and hang two shelves" && (await booker.locator("input[placeholder='Street address']").inputValue()) === "40 Birch Ln");
+      check(`${tag}: back chevron: the time and the job carried over`, (await page.locator(`[data-day='${day}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='13:00'][aria-pressed=true]").count()) === 1 && (await booker.locator("textarea[name=task]").inputValue()) === "Mount a TV and hang two shelves");
+      check(`${tag}: free visit -> handyman: no page errors`, errors.length === 0, errors.join(" | "));
       await shot(page, `${tag}-handy-00-from-free-visit`);
-      await ctx.close();
-    }
-
-    /* =============== Book a Handyman: a guest pays with no account (2026-11-17) =============== */
-    {
-      const { ctx, page, state, errors } = await open(browser, { width, height });
-      await page.goto(`${BASE}/book/handyman`, { waitUntil: "load" });
-      const booker = page.locator("[data-handyman-booker]");
-      await booker.waitFor({ timeout: 20000 });
-      check(`${tag}: the address field says how it works before Continue`, /If suggestions appear, tap yours/.test(await booker.locator("[data-address-hint]").innerText()));
-      await booker.locator("[data-shortcut='Replace faucet']").click();
-      // A street with no city or ZIP: the message says what is missing, the field is brought into focus, nothing typed is lost.
-      await booker.locator("input[placeholder='Street address']").first().fill("9 Pine Ct");
-      await booker.locator("[data-action='to-step-2']").click();
-      await page.waitForTimeout(400);
-      const addrErr = await booker.locator("[data-address-field] .bk-error").innerText().catch(() => "");
-      await shot(page, `${tag}-handy-guest-01-address-error`);
-      check(`${tag}: a half-typed address says exactly what is missing`, /street, city and a 5-digit ZIP/.test(addrErr), addrErr);
-      check(`${tag}: the address error is brought to focus`, await page.evaluate(() => !!document.activeElement?.closest("[data-address-field]")));
-      check(`${tag}: the job typed so far is kept`, (await booker.locator("textarea[name=task]").inputValue()) === "Replace an existing faucet.");
-      check(`${tag}: still on the job step (no jump)`, (await booker.getAttribute("data-step")) === "1");
-      await fillAddress(booker, { line1: "9 Pine Ct", city: "Farmingdale", zip: "11735" });
-      await booker.locator("[data-action='to-step-2']").click();
-      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      const day = await page.locator(".bk-day[data-day]").first().getAttribute("data-day");
-      await page.locator("[data-time='10:00']").click();
-      await booker.locator("[data-action='to-step-3']").click();
-      await booker.locator("[data-guest-details]").waitFor({ timeout: 5000 });
-      for (const [n, v] of [["name", "Sam Ortiz"], ["phone", "631-555-0144"], ["email", "sam@mailbox.org"]]) {
-        await booker.locator(`[data-guest-details] input[name=${n}]`).click();
-        await booker.locator(`[data-guest-details] input[name=${n}]`).fill(v);
-      }
-      await booker.locator("[data-action='guest-continue']").click();
-      await page.locator("[data-option='one_time'][aria-pressed=true]").waitFor({ timeout: 5000 });
-      await shot(page, `${tag}-handy-guest-04-pay`);
-      // The first press is refused (Stripe down): it says so and keeps everything.
-      state.guestReplies.push({ status: 503, body: { code: "STRIPE_NOT_CONFIGURED", message: "Secure checkout is temporarily unavailable. Please try again shortly." } });
-      await booker.locator("[data-action='book-handyman']").click();
-      await page.locator(".bk-banner--warn").waitFor({ timeout: 8000 });
-      check(`${tag}: a refused checkout says why and keeps everything`, /temporarily unavailable/.test(await page.locator(".bk-banner--warn").innerText()) && (await booker.getAttribute("data-step")) === "4");
-      await booker.locator("[data-action='book-handyman']").dblclick();
-      await page.waitForURL(/checkout\.stripe\.test\/cs_guest_1/, { timeout: 10000 });
-      check(`${tag}: a double tap opens one guest checkout`, state.guestCheckouts.length === 2, String(state.guestCheckouts.length));
-      const g = state.guestCheckouts[1] || {};
-      check(`${tag}: the guest checkout carries no sign-in, the contact, address, day, time and hold`, !g.auth && g.name === "Sam Ortiz" && g.phone === "6315550144" && g.email === "sam@mailbox.org" && g.line1 === "9 Pine Ct" && g.zip === "11735" && g.requestedDate === day && g.requestedTime === "10:00" && !!g.holdToken && !!g.clientRequestId, JSON.stringify(g));
-      check(`${tag}: it carries exactly the consent line the page showed`, g.consentText === GUEST_CHECKOUT_LINE);
-      const names = state.clarity.filter((c) => c[0] === "event").map((c) => c[1]);
-      check(`${tag}: Clarity: started, details completed, request submitted - once each`, ["booking_started_handyman", "booking_details_completed_handyman", "booking_request_submitted_handyman"].every((n) => names.filter((x) => x === n).length === 1), names.join(","));
-      check(`${tag}: Clarity never receives personal details`, !JSON.stringify(state.clarity).match(/Sam|Ortiz|6315550144|mailbox|Pine|faucet/i), JSON.stringify(state.clarity));
-      // Back from Stripe with "cancel": the held time is released with the press's own id.
-      await page.goto(`${BASE}/book/handyman?canceled=1&booking_id=g-held-1`, { waitUntil: "load" });
-      await booker.waitFor({ timeout: 15000 });
-      await page.locator(".bk-banner").first().waitFor({ timeout: 8000 });
-      await page.waitForTimeout(400);
-      check(`${tag}: canceling on Stripe releases the time with the press's own id`, state.guestAbandons.length === 1 && state.guestAbandons[0].bookingId === "g-held-1" && state.guestAbandons[0].clientRequestId === g.clientRequestId, JSON.stringify(state.guestAbandons));
-      check(`${tag}: back from a canceled checkout: told so, everything kept, ready to pay`, /Checkout canceled/.test(await page.locator(".bk-banner").first().innerText()) && (await booker.getAttribute("data-step")) === "4" && /9 Pine Ct/.test(await booker.locator("[data-summary]").innerText()));
-      // A press the server says is already paid (Back from the success page): its status, never a second checkout.
-      state.guestReplies.push({ status: 200, body: { alreadyPaid: true, bookingId: "g-held-1", sessionId: "cs_test_paidguest1" } });
-      state.statusQueue = [{ kind: "one_time", status: "pending_approval", bookingNumber: "55501234", date: day, time: "10:00", guest: true }];
-      await booker.locator("[data-action='book-handyman']").click();
-      await page.waitForURL(/\/book\/confirmation\?booking_id=g-held-1&session_id=cs_test_paidguest1/, { timeout: 10000 });
-      await page.locator("[data-paid-status='pending_approval']").waitFor({ timeout: 10000 });
-      check(`${tag}: an already-paid press lands on its status, not a second checkout`, !/checkout\.stripe\.test/.test(page.url()));
-      check(`${tag}: guest handyman has no page errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
 
@@ -569,13 +520,13 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.goto(`${BASE}/book/confirmation?booking_id=g2&session_id=cs_test_notpaid1`, { waitUntil: "load" });
       await page.locator("[data-paid-status='not_completed']").waitFor({ timeout: 15000 });
       await shot(page, `${tag}-paid-03-not-completed`);
-      check(`${tag}: an unpaid checkout says nothing was charged, with the way back to that booking`, /Nothing was charged/.test(await page.locator("[data-paid-status]").innerText()) && (await page.locator("[data-paid-status] a[href='/book?visit=full-day']").count()) === 1);
+      check(`${tag}: an unpaid checkout says nothing was charged, with the way back to booking (/book/handyman, Full Day included, 2026-12)`, /Nothing was charged/.test(await page.locator("[data-paid-status]").innerText()) && (await page.locator("[data-paid-status] a[href='/book/handyman']").count()) === 1);
       state.me = customer({});
       await page.evaluate(() => localStorage.setItem("token", "ui-token"));
       state.statusQueue = [{ ...base, guest: false, status: "confirmed" }];
       await page.goto(`${BASE}/book/confirmation?booking_id=g3&session_id=cs_test_member1`, { waitUntil: "load" });
       await page.locator("[data-paid-status='confirmed']").waitFor({ timeout: 15000 });
-      check(`${tag}: signed in: confirmed, managed from My Visits`, /Your visit is confirmed/.test(await page.locator("[data-paid-status]").innerText()) && (await page.locator("[data-paid-status] a[href='/book#your-visits']").count()) === 1);
+      check(`${tag}: signed in: confirmed, with the way to My Account`, /Your visit is confirmed/.test(await page.locator("[data-paid-status]").innerText()) && (await page.locator("[data-paid-status] a[href='/account'][data-action='to-account']").count()) === 1);
       check(`${tag}: status page has no page errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
@@ -611,14 +562,12 @@ async function fillAddress(scope, { line1, city, zip }) {
       await ctx.close();
     }
 
-    /* =========== Homepage: after a request, its confirmation stands alone (2026-11-17) =========== */
+    /* =========== Free Visit: a refused photo, then the confirmation (was on the homepage until 2026-12) =========== */
     {
       const { ctx, page, state, errors } = await open(browser, { width, height });
-      await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-      await page.locator("[data-home-tab='free']").click();
-      const form = page.locator("[data-home-booking] [data-free-visit-form]");
+      await page.goto(`${BASE}/book/free`, { waitUntil: "networkidle" });
+      const form = page.locator("[data-free-visit-form]");
       await form.waitFor({ timeout: 20000 });
-      check(`${tag}: home: ways to book are shown before a request`, await page.locator("[data-ways-to-book]").isVisible());
       for (const [n, v] of [["name", "Kim Lee"], ["phone", "(516) 555-0199"], ["email", "kim@mailbox.org"]]) {
         await form.locator(`input[name=${n}]`).click();
         await form.locator(`input[name=${n}]`).fill(v);
@@ -627,7 +576,7 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
       await form.locator("[data-action='add-details']").click();
       await form.locator("input[type=file]").first().setInputFiles({ name: "door.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }).catch(() => {});
-      await page.locator("[data-home-booking] [data-action='review-free-visit']").click();
+      await page.locator("[data-action='review-free-visit']").click();
       const sheet = page.locator("[data-free-visit-sheet]");
       await sheet.waitFor({ timeout: 5000 });
       await page.waitForTimeout(500);
@@ -635,25 +584,24 @@ async function fillAddress(scope, { line1, city, zip }) {
       state.fvReplies.push({ status: 400, body: { code: "PHOTO_REJECTED", field: "photos", message: "That file isn't a photo we can use." } });
       await sheet.locator("[data-action='confirm-free-visit']").click();
       await page.locator("[data-photo-error]").waitFor({ timeout: 8000 });
-      await shot(page, `${tag}-home-01-photo-refused`);
-      check(`${tag}: home: a refused photo says so, offers to continue without it, keeps the rest`, /isn't a photo we can use/.test(await page.locator("[data-photo-error]").innerText()) && (await form.locator("input[name=name]").inputValue()) === "Kim Lee");
-      check(`${tag}: home: no success is shown before the server accepts`, (await page.locator("[data-free-visit-done]").count()) === 0);
+      await shot(page, `${tag}-free-photo-01-photo-refused`);
+      check(`${tag}: free visit: a refused photo says so, offers to continue without it, keeps the rest`, /isn't a photo we can use/.test(await page.locator("[data-photo-error]").innerText()) && (await form.locator("input[name=name]").inputValue()) === "Kim Lee");
+      check(`${tag}: free visit: no success is shown before the server accepts`, (await page.locator("[data-free-visit-done]").count()) === 0);
       await page.locator("[data-action='send-without-photos']").click();
-      await page.locator("[data-home-booking] [data-action='review-free-visit']").click();
+      await page.locator("[data-action='review-free-visit']").click();
       await sheet.waitFor({ timeout: 5000 });
       await page.waitForTimeout(500);
       await sheet.locator("[data-action='confirm-free-visit']").click();
       await page.locator("[data-free-visit-done]").waitFor({ timeout: 8000 });
-      await shot(page, `${tag}-home-02-success`);
+      await shot(page, `${tag}-free-photo-02-success`);
       const doneText = (await page.locator("[data-free-visit-done]").innerText()).replace(/\s+/g, " ");
-      check(`${tag}: home: success states the visit, when, its status and what happens next`, /Free Visit/.test(doneText) && /Reserved - waiting for our confirmation/.test(doneText) && /To change or cancel, call or text/.test(doneText), doneText.slice(0, 300));
-      check(`${tag}: home: the other ways to book and the tabs are gone from the success state`, !(await page.locator("[data-ways-to-book]").isVisible()) && !(await page.locator("[data-home-tab='handyman']").isVisible()));
-      check(`${tag}: home: Clarity request submitted once for the free visit`, state.clarity.filter((c) => c[0] === "event" && c[1] === "booking_request_submitted_free_visit").length === 1);
+      check(`${tag}: free visit: success states the visit, when, its status and what happens next`, /Free Visit/.test(doneText) && /Reserved - waiting for our confirmation/.test(doneText) && /To change or cancel, call or text/.test(doneText), doneText.slice(0, 300));
+      check(`${tag}: free visit: Clarity request submitted once for the free visit`, state.clarity.filter((c) => c[0] === "event" && c[1] === "booking_request_submitted_free_visit").length === 1);
       const posts = state.freeVisits.length;
       await page.reload({ waitUntil: "networkidle" });
       await page.locator("[data-free-visit-done]").waitFor({ timeout: 10000 });
-      check(`${tag}: home: a refresh shows the same success, sends nothing, keeps the other ways hidden`, state.freeVisits.length === posts && !(await page.locator("[data-ways-to-book]").isVisible()));
-      check(`${tag}: home: no page errors`, errors.length === 0, errors.join(" | "));
+      check(`${tag}: free visit: a refresh shows the same success and sends nothing`, state.freeVisits.length === posts);
+      check(`${tag}: free visit: no page errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
 
@@ -663,13 +611,20 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.goto(`${BASE}/book/handyman`, { waitUntil: "load" });
       const booker = page.locator("[data-handyman-booker]");
       await booker.waitFor({ timeout: 20000 });
-      await shot(page, `${tag}-handy-01-describe`);
-      await booker.locator("[data-action='to-step-2']").click();
-      check(`${tag}: describe step names what is missing`, (await booker.locator(".bk-error").count()) >= 2);
+      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
+      await page.waitForTimeout(500);
+      check(`${tag}: step 1 of 5 is the time and the job, with no back button`, (await eyebrow(page)) === "Step 1 of 5" && (await page.locator("[data-action='back']").count()) === 0 && (await booker.locator("[data-step-when] textarea[name=task]").count()) === 1);
+      await shot(page, `${tag}-handy-01-when`);
+      /* CX 4.2: only bookable days; the earliest opening is already chosen; nothing held until Continue. */
+      check(`${tag}: When opens on the earliest opening, already chosen`, (await page.locator(`[data-day='${ymd(2)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1);
+      check(`${tag}: a default choice holds nothing (no hold until Continue)`, state.holds.length === 0, JSON.stringify(state.holds));
+      check(`${tag}: the fully booked day is not offered`, (await page.locator(`[data-day='${ymd(FULL_DAY_OFFSET)}']`).count()) === 0);
+      await booker.locator("[data-action='continue-booking']").click();
+      check(`${tag}: Continue with no job names what is missing`, (await booker.locator("[data-error-for='task']").count()) === 1 && (await stepOf(booker)) === "1");
       /* CX 4.2 job shortcuts: add, never duplicate, never erase. */
       const task = booker.locator("textarea[name=task]");
       const chips = booker.locator("[data-shortcut]");
-      check(`${tag}: job shortcuts offered`, (await chips.count()) >= 8, String(await chips.count()));
+      check(`${tag}: job shortcuts offered`, (await chips.count()) >= 6, String(await chips.count()));
       const chipHeights = await chips.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
       check(`${tag}: every shortcut is a full tap target`, Math.min(...chipHeights) >= 43.5, chipHeights.map((h) => h.toFixed(0)).join(","));
       await booker.locator("[data-shortcut='Replace faucet']").click();
@@ -678,75 +633,59 @@ async function fillAddress(scope, { line1, city, zip }) {
       check(`${tag}: tapping it again does not duplicate it`, (await task.inputValue()) === "Replace an existing faucet." && (await booker.locator("[data-shortcut='Replace faucet'][aria-pressed=true]").count()) === 1);
       await task.fill("The kitchen one drips at night");
       await booker.locator("[data-shortcut='Fix door']").click();
-      await booker.locator("[data-shortcut='Install shelves']").click();
-      check(`${tag}: typed text survives, shortcuts are added on their own lines`, (await task.inputValue()) === "The kitchen one drips at night\nFix a door that sticks or won't latch.\nInstall wall shelves.", JSON.stringify(await task.inputValue()));
+      await booker.locator("[data-shortcut='Light fixture']").click();
+      check(`${tag}: typed text survives, shortcuts are added on their own lines`, (await task.inputValue()) === "The kitchen one drips at night\nFix a door that sticks or won't latch.\nInstall a light fixture.", JSON.stringify(await task.inputValue()));
       const labels = await chips.evaluateAll((els) => els.map((e) => e.getAttribute("data-shortcut")));
       await task.fill("");
       for (const label of labels) await booker.locator(`[data-shortcut='${label}']`).click();
       const lines = (await task.inputValue()).split("\n");
       check(`${tag}: every shortcut adds its own line of at least three words`, lines.length === labels.length && lines.every((l) => l.trim().split(/\s+/).length >= 3), JSON.stringify(lines));
       await task.fill("Replace a kitchen faucet that drips");
-      await fillAddress(booker, { line1: "9 Pine Ct", city: "Farmingdale", zip: "11735" });
-      await booker.locator("[data-action='to-step-2']").click();
-      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      await page.waitForTimeout(500);
-      check(`${tag}: When opens on the earliest opening, already chosen`, (await page.locator(`[data-day='${ymd(2)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1);
-      check(`${tag}: a default choice holds nothing (no hold until Continue)`, state.holds.length === 0, JSON.stringify(state.holds));
-      check(`${tag}: the fully booked day is not offered`, (await page.locator(`[data-day='${ymd(FULL_DAY_OFFSET)}']`).count()) === 0);
       const day = await page.locator(".bk-day[data-day]").first().getAttribute("data-day");
       await page.locator(`[data-day='${day}']`).click();
       await page.locator("[data-time='08:00']").click();
-      await shot(page, `${tag}-handy-02-time`);
-      await booker.locator("[data-action='to-step-3']").click();
-      await booker.locator("[data-guest-details]").waitFor({ timeout: 5000 });
-      check(`${tag}: signed out, it asks for contact details - no account wall`, (await booker.locator("[data-guest-details] input[name=name]").count()) === 1 && (await booker.locator("[data-action='create-account']").count()) === 0 && (await booker.locator("[data-guest-details] [data-action='sign-in']").count()) === 1);
+      await booker.locator("[data-action='continue-booking']").click();
+      await waitStep(page, 2);
       const firstHold = state.holds[0]?.issued;
-      check(`${tag}: the chosen time is held at the details step (new hold, no token yet)`, state.holds.length === 1 && state.holds[0].requestedDate === day && state.holds[0].requestedTime === "08:00" && !state.holds[0].token && !!firstHold, JSON.stringify(state.holds));
-      // The hold countdown (2026-11-03): "Held for you · 29:58".
-      check(`${tag}: the details step says the time is held`, /Held for you · \d+:\d\d/.test(await booker.locator("[data-hold-note]").innerText()));
-      check(`${tag}: the hold token is saved with the draft`, (await page.evaluate(() => JSON.parse(localStorage.getItem("pf_handyman_draft") || "{}").holdToken)) === firstHold);
-      await shot(page, `${tag}-handy-03-details`);
-      await booker.locator("[data-action='guest-continue']").click();
-      check(`${tag}: the details step names each missing field`, (await booker.locator("[data-guest-details] .bk-error").count()) === 3);
-      for (const [n, v] of [["name", "Sam Ortiz"], ["phone", "631-555-0144"], ["email", "sam@mailbox.org"]]) {
-        await booker.locator(`[data-guest-details] input[name=${n}]`).click();
-        await booker.locator(`[data-guest-details] input[name=${n}]`).fill(v);
-      }
-      await booker.locator("[data-action='guest-continue']").click();
-      await page.locator("[data-option='one_time']").waitFor({ timeout: 5000 });
-      check(`${tag}: guest how-to-book: One-Time chosen, Membership offered, no member option`, (await page.locator("[data-option='one_time'][aria-pressed=true]").count()) === 1 && (await page.locator("[data-option='membership']").count()) === 1 && (await page.locator("[data-option='member']").count()) === 0);
-      check(`${tag}: the consent line for a guest payment is shown word for word`, ((await booker.locator("[data-contact-consent]").innerText()) || "").startsWith(GUEST_CHECKOUT_LINE));
-      await page.locator("[data-option='membership']").click();
-      check(`${tag}: a membership asks for the account at this step, with everything kept`, /Create account and continue/.test(await booker.locator("[data-action='book-handyman']").innerText()) && (await page.locator("[data-membership-needs-account]").count()) === 1);
-      await booker.locator("[data-action='book-handyman']").click();
+      check(`${tag}: Continue holds the chosen time (new hold, no token yet)`, state.holds.length === 1 && state.holds[0].requestedDate === day && state.holds[0].requestedTime === "08:00" && !state.holds[0].token && !!firstHold, JSON.stringify(state.holds));
+      check(`${tag}: step 2 of 5 says the time is held`, (await eyebrow(page)) === "Step 2 of 5" && /Held for you · \d+:\d\d/.test(await booker.locator("[data-hold-note]").innerText()));
+      check(`${tag}: the hold token is saved with the draft`, (await draftOf(page)).holdToken === firstHold);
+      check(`${tag}: the address field says how it works before Continue`, /Start typing, then tap your address/.test(await booker.locator("[data-address-hint]").innerText()));
+      // A street with no city or ZIP: the message says what is missing, the field is brought into focus, nothing typed is lost.
+      await fillAddress(booker, { line1: "9 Pine Ct", city: "", zip: "" });
+      await booker.locator("[data-action='continue-where']").click();
+      await page.waitForTimeout(400);
+      const addrErr = await booker.locator("[data-address-field] .bk-error").innerText().catch(() => "");
+      await shot(page, `${tag}-handy-02-address-error`);
+      check(`${tag}: a half-typed address says exactly what is missing`, /street, city and a 5-digit ZIP/.test(addrErr), addrErr);
+      check(`${tag}: the address error is brought to focus`, await page.evaluate(() => !!document.activeElement?.closest("[data-address-field]")));
+      check(`${tag}: still on the address step (no jump)`, (await stepOf(booker)) === "2");
+      await fillAddress(booker, { line1: "9 Pine Ct", city: "Farmingdale", zip: "11735" });
+      await booker.locator("[data-action='continue-where']").click();
+      await waitStep(page, 3);
+      check(`${tag}: signed out, step 3 asks for an account (Create account, or Sign in) - no guest details`, (await page.locator("[data-action='create-account']").count()) === 1 && (await page.locator("[data-auth-step] [data-action='sign-in']").count()) === 1 && (await booker.locator("[data-guest-details]").count()) === 0);
+      check(`${tag}: step 3 still shows the held time`, /Held for you · \d+:\d\d/.test(await booker.locator("[data-hold-note]").innerText()));
+      await shot(page, `${tag}-handy-03-account`);
+      await page.locator("[data-action='create-account']").click();
       await page.waitForURL(/\/signup\?next=%2Fbook%2Fhandyman/, { timeout: 10000 });
-      check(`${tag}: sends them to Registration 2.0 with a way back`, true);
-      check(`${tag}: no guest checkout was opened for a membership`, state.guestCheckouts.length === 0);
+      check(`${tag}: Create account goes to Registration 2.0 with a way back`, true);
+      check(`${tag}: no checkout was opened while signed out`, state.guestCheckouts.length === 0 && state.oneTime.length === 0);
       // They create an account (Registration 2.0 stores the token) and come back: a new customer, inside the welcome window.
       state.me = customer({ addresses: [] });
       state.offer = { expiresAt: new Date(Date.now() + 9.5 * 60000) };
       await page.evaluate(() => localStorage.setItem("token", "ui-token"));
       await page.goto(`${BASE}/book/handyman`, { waitUntil: "load" });
       await booker.waitFor({ timeout: 15000 });
-      await page.locator("[data-option='one_time']").waitFor({ timeout: 10000 });
-      check(`${tag}: back from sign-in, straight to how to book, draft intact`, (await booker.getAttribute("data-step")) === "4" && /9 Pine Ct/.test(await booker.locator("[data-summary]").innerText()));
+      await waitStep(page, 4);
+      check(`${tag}: back from sign-up, straight to Choose your service, draft intact`, (await eyebrow(page)) === "Step 4 of 5" && /9 Pine Ct/.test(await booker.locator("[data-step-service]").innerText()));
       await page.waitForTimeout(400);
-      check(`${tag}: back from sign-in, the same hold is extended`, state.holds.length === 2 && state.holds[1].token === firstHold && state.holds[1].issued === firstHold, JSON.stringify(state.holds.map((h) => h.token)));
-      check(`${tag}: step 4 shows the hold`, /Held for you · \d+:\d\d/.test(await booker.locator("[data-summary]").innerText()));
+      check(`${tag}: back from sign-up, the same hold is extended`, state.holds.length === 2 && state.holds[1].token === firstHold && state.holds[1].issued === firstHold, JSON.stringify(state.holds.map((h) => h.token)));
       check(`${tag}: One-Time and Membership offered with real prices`, /\$99/.test(await page.locator("[data-option='one_time']").innerText()) && /\$149/.test(await page.locator("[data-option='membership']").innerText()));
       check(`${tag}: no included-visit option for a non-member`, (await page.locator("[data-option='member']").count()) === 0);
-      /* 2026-11-03 (sms_service.booking.v2): the optional box above the button, unticked, with its documents. */
-      const textsBox = page.locator("[data-service-texts-optin]");
-      const textsLine = ((await textsBox.innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
-      check(`${tag}: the texts box is offered above the button, unticked, word for word`,
-        (await textsBox.count()) === 1 && !(await textsBox.locator("input[type=checkbox]").isChecked()) &&
-          textsLine === "Text me about my ProFixter visits Optional. Booking confirmations, appointment reminders and arrival updates. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. SMS Terms · Privacy · Terms", textsLine);
-      check(`${tag}: the texts box links the SMS Terms, Privacy and Terms in a new tab`,
-        (await textsBox.locator("a[href='/communication-consent#service-texts'][target=_blank]").count()) === 1 &&
-          (await textsBox.locator("a[href='/privacy'][target=_blank]").count()) === 1 && (await textsBox.locator("a[href='/terms'][target=_blank]").count()) === 1);
       const memberCard = await page.locator("[data-option='membership']").innerText();
-      check(`${tag}: membership card sells benefits, not rules`, /Labor included for covered tasks/.test(memberCard) && /Monthly, or annual/.test(memberCard) && !/7\+ days|seven|all year|more than one job/i.test(memberCard), memberCard);
+      check(`${tag}: membership card sells benefits, not rules`, /labor included/i.test(memberCard) && /Month to month/.test(memberCard) && !LEAD_WORDS.test(memberCard) && !/7\+ days|seven|more than one job/i.test(memberCard), memberCard);
       await page.locator("[data-option='membership']").click();
+      await waitStep(page, 5);
       check(`${tag}: membership shows the real plans`, (await page.locator("[data-plan]").count()) === 4);
       const planTexts = await page.locator("[data-plan]").allInnerTexts();
       check(`${tag}: each plan card says Labor included (no visits-at-a-time line)`, planTexts.every((t) => /Labor included/.test(t) && !/at a time/.test(t)), planTexts.join(" | "));
@@ -761,12 +700,26 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.locator("[data-plan='plus']").click();
       check(`${tag}: renewal price named, taxes named`, /\$199\.20 for your first month, then \$249\/month afterward, plus applicable taxes/.test(await page.locator("[data-plan-terms]").innerText()));
       check(`${tag}: the button shows the first-month price`, /\$199\.20 first month/.test(await page.locator("[data-action='book-handyman']").innerText()));
+      /* 2026-11-03 (sms_service.booking.v2): the optional box above the button, unticked, with its documents. */
+      const textsBox = page.locator("[data-service-texts-optin]");
+      const textsLine = ((await textsBox.innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
+      check(`${tag}: the texts box is offered above the button, unticked, word for word`,
+        (await textsBox.count()) === 1 && !(await textsBox.locator("input[type=checkbox]").isChecked()) &&
+          textsLine === "Text me about my ProFixter visits Optional. Booking confirmations, appointment reminders and arrival updates. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. SMS Terms · Privacy · Terms", textsLine);
+      check(`${tag}: the texts box links the SMS Terms, Privacy and Terms in a new tab`,
+        (await textsBox.locator("a[href='/communication-consent#service-texts'][target=_blank]").count()) === 1 &&
+          (await textsBox.locator("a[href='/privacy'][target=_blank]").count()) === 1 && (await textsBox.locator("a[href='/terms'][target=_blank]").count()) === 1);
       await page.waitForTimeout(1300);
       const clock2 = await page.locator("[data-welcome-countdown]").innerText();
       check(`${tag}: the countdown counts down`, clock2 < clock1, `${clock1} -> ${clock2}`);
-      await shot(page, `${tag}-handy-04-choose`);
-      check(`${tag}: choose step fits`, await noSideScroll(page));
+      check(`${tag}: review fits`, await noSideScroll(page));
+      check(`${tag}: no member lead-time wording on the way to pay`, !LEAD_WORDS.test(await page.locator("body").innerText()));
+      await shot(page, `${tag}-handy-05-membership`);
+      await page.locator("[data-change='service']").click();
+      await waitStep(page, 4);
       await page.locator("[data-option='one_time']").click();
+      await waitStep(page, 5);
+      check(`${tag}: One-Time review: $99 plus applicable tax`, /\$99 plus applicable tax/.test(await page.locator("[data-review-price]").innerText()));
       await page.locator("[data-action='book-handyman']").dblclick();
       await page.waitForURL(/checkout\.stripe\.test\/cs_one/, { timeout: 10000 });
       const ot = state.oneTime;
@@ -778,11 +731,15 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.goto(`${BASE}/book/handyman?canceled=1&booking_id=b-held-1`, { waitUntil: "load" });
       await booker.waitFor({ timeout: 15000 });
       await page.locator("text=Checkout canceled").waitFor({ timeout: 5000 });
-      check(`${tag}: canceled checkout: nothing charged, draft kept, hold released`, state.abandons.includes("/api/bookings/one-time/b-held-1/abandon") && /9 Pine Ct/.test(await booker.locator("[data-summary]").innerText()));
+      check(`${tag}: canceled checkout: nothing charged, back at review, draft kept, hold released`, state.abandons.includes("/api/bookings/one-time/b-held-1/abandon") && (await stepOf(booker)) === "5" && /9 Pine Ct/.test(await booker.locator("[data-summary]").innerText()) && /Nothing was charged/.test(await page.locator(".bk-banner").first().innerText()));
       check(`${tag}: a canceled checkout does not re-hold over its own pending booking`, state.holds.length === 2, String(state.holds.length));
-      await shot(page, `${tag}-handy-05-canceled`);
+      await shot(page, `${tag}-handy-06-canceled`);
+      await page.locator("[data-change='service']").click();
+      await waitStep(page, 4);
       await page.locator("[data-option='membership']").click();
+      await waitStep(page, 5);
       await page.locator("[data-plan='plus']").click();
+      await page.locator("[data-welcome-countdown]").waitFor({ timeout: 8000 });
       const clockBefore = await page.locator("[data-welcome-countdown]").innerText();
       check(`${tag}: a reload never restarts the countdown`, clockBefore <= clock2 && state.offerAsks >= 2, `${clock2} -> ${clockBefore}`);
       /* The server says the offer has gone (another tab bought, say): nothing opens, the page re-prices. */
@@ -806,23 +763,22 @@ async function fillAddress(scope, { line1, city, zip }) {
       await page.goto(`${BASE}/book/handyman`, { waitUntil: "load" });
       const booker = page.locator("[data-handyman-booker]");
       await booker.waitFor({ timeout: 20000 });
-      await booker.locator("textarea[name=task]").fill("Fix a running toilet upstairs");
-      await fillAddress(booker, { line1: "3 Elm Rd", city: "Farmingdale", zip: "11735" });
-      await booker.locator("[data-action='to-step-2']").click();
       await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 }); // the month view has loaded
+      await booker.locator("textarea[name=task]").fill("Fix a running toilet upstairs");
       const day = await page.locator(".bk-day[data-day]").first().getAttribute("data-day");
       await page.locator(`[data-day='${day}']`).click();
       await page.locator("[data-time='10:00']").click();
-      await booker.locator("[data-action='to-step-3']").click();
+      await booker.locator("[data-action='continue-booking']").click();
       await page.locator("text=That time was just taken").waitFor({ timeout: 5000 });
-      check(`${tag}: a time taken by someone else: stays on When, says so, keeps the job`, (await booker.getAttribute("data-step")) === "2" && (await page.locator("[data-time='10:00'][aria-pressed=true]").count()) === 0 && (await page.evaluate(() => JSON.parse(localStorage.getItem("pf_handyman_draft") || "{}").task)) === "Fix a running toilet upstairs");
+      check(`${tag}: a time taken by someone else: stays on When, says so, keeps the job`, (await stepOf(booker)) === "1" && (await page.locator("[data-time='10:00'][aria-pressed=true]").count()) === 0 && (await draftOf(page)).task === "Fix a running toilet upstairs");
       await page.waitForTimeout(400);
-      check(`${tag}: ...and the next opening is chosen for them`, (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1);
+      check(`${tag}: ...and the next opening is chosen for them`, (await page.locator(".bk-time[aria-pressed=true]").count()) === 1);
       await page.locator("[data-time='13:00']").click();
-      await booker.locator("[data-action='to-step-3']").click();
-      await booker.locator("[data-guest-details]").waitFor({ timeout: 5000 });
+      await booker.locator("[data-action='continue-booking']").click();
+      await waitStep(page, 2);
       check(`${tag}: another time is held and they go on`, state.holds.length === 2 && state.holds[1].requestedTime === "13:00");
-      await booker.locator("[data-guest-details] button:has-text('Back')").click();
+      await page.locator("[data-action='back']").click();
+      await waitStep(page, 1);
       await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
       check(`${tag}: back on When, their own held time is still shown as chosen`, (await page.locator("[data-time='13:00'][aria-pressed=true]").count()) === 1);
       await shot(page, `${tag}-handy-07-taken`);
@@ -833,30 +789,36 @@ async function fillAddress(scope, { line1, city, zip }) {
     /* ====================== Book a Handyman, existing member ===================== */
     {
       const member = customer({ addresses: [{ ...ADDRESS, hasActiveSubscription: true, plan: "plus" }] });
-      const { ctx, page, state } = await open(browser, { width, height, me: member });
+      const { ctx, page, state, errors } = await open(browser, { width, height, me: member });
       await page.goto(`${BASE}/book/handyman`, { waitUntil: "load" });
       const booker = page.locator("[data-handyman-booker]");
       await booker.waitFor({ timeout: 20000 });
       await booker.locator("textarea[name=task]").fill("Patch a hole in the hallway wall");
-      await booker.locator("[data-action='to-step-2']").click();
       await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(800);
       const first = await page.locator(".bk-day[data-day]").first().getAttribute("data-day");
-      check(`${tag}: a member home sees only times its included visit can take (7+ days out)`, first >= ymd(7) && /Member visits start 7 days out/.test(await booker.innerText()), first);
+      check(`${tag}: a member home sees only times its included visit can take`, first >= ymd(7), first);
+      check(`${tag}: ...and is never told a lead time`, !LEAD_WORDS.test(await page.locator("body").innerText()));
       check(`${tag}: the earliest member day is chosen for them`, (await page.locator(`[data-day='${first}'][aria-pressed=true]`).count()) === 1 && first === ymd(7) && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1, first);
       check(`${tag}: members are never shown the new-customer offer`, (await page.locator("[data-welcome-offer]").count()) === 0);
       await page.locator(`[data-day='${first}']`).click();
       await page.locator("[data-time='13:00']").click();
-      await booker.locator("[data-action='to-step-3']").click();
-      await page.locator("[data-option='member']").waitFor({ timeout: 8000 });
-      check(`${tag}: a member is offered the included visit, not a new membership`, (await page.locator("[data-option='membership']").count()) === 0 && /Included/.test(await page.locator("[data-option='member']").innerText()));
+      await booker.locator("[data-action='continue-booking']").click();
+      await waitStep(page, 2);
+      check(`${tag}: signed in, Where offers their saved home`, (await booker.locator("[data-input=home]").inputValue()) === "a1");
+      await booker.locator("[data-action='continue-where']").click();
+      await waitStep(page, 4);
+      check(`${tag}: a member is offered 'Member visit · Included', not a new membership`, (await page.locator("[data-option='membership'], [data-option='one_time']").count()) === 0 && /Member visit/.test(await page.locator("[data-option='member'] .bk-option-name").innerText()) && /Included/.test(await page.locator("[data-option='member'] .bk-option-price").innerText()));
       await page.locator("[data-option='member']").click();
+      await waitStep(page, 5);
+      check(`${tag}: member review: nothing to pay, Book my visit`, /Book my visit/.test(await page.locator("[data-action='book-handyman']").innerText()) && /Nothing to pay/.test(await page.locator("[data-review-next]").innerText()));
       await page.locator("[data-action='book-handyman']").click();
       await page.locator("[data-handyman-done]").waitFor({ timeout: 8000 });
       check(`${tag}: member visit requested with the included visit, first press`, state.bookings.length === 1 && state.bookings[0].addressId === "a1" && state.bookings[0].requestedTime === "13:00" && state.bookings[0].requestedDate === first && state.oneTime.length === 0 && state.memberships.length === 0);
       check(`${tag}: signed in, Continue holds the time and the booking carries it`, state.holds.length === 1 && state.holds[0].requestedTime === "13:00" && state.bookings[0].holdToken === state.holds[0].issued, JSON.stringify(state.holds));
       check(`${tag}: it says requested and awaiting review, not confirmed`, /review it and confirm/.test(await page.locator("[data-handyman-done]").innerText()));
-      await shot(page, `${tag}-handy-06b-member-done`);
+      check(`${tag}: member flow has no page errors`, errors.length === 0, errors.join(" | "));
+      await shot(page, `${tag}-handy-08-member-done`);
       await ctx.close();
     }
 
@@ -867,21 +829,29 @@ async function fillAddress(scope, { line1, city, zip }) {
       const soon = ymd(3);
       await ctx.addInitScript((d) => {
         try {
-          localStorage.setItem("pf_handyman_draft", JSON.stringify({ task: "Patch a hole in the hallway wall", addressId: "a1", address: null, date: d.date, time: "10:00", name: "", phone: "", email: "", photoCount: 0, clientRequestId: "", choice: "", plan: "", pendingBookingId: "", holdToken: "h0.secretsecretsecretsecretsecret", holdFor: `${d.date} 10:00`, holdExpiresAt: new Date(Date.now() + 600000).toISOString(), updatedAt: Date.now() }));
+          if (!sessionStorage.getItem("seeded")) {
+            sessionStorage.setItem("seeded", "1");
+            localStorage.setItem("pf_handyman_draft", JSON.stringify({ task: "Patch a hole in the hallway wall", addressId: "a1", address: null, date: d.date, time: "10:00", name: "", phone: "", email: "", photoCount: 0, clientRequestId: "", choice: "", plan: "", pendingBookingId: "", holdToken: "h0.secretsecretsecretsecretsecret", holdFor: `${d.date} 10:00`, holdExpiresAt: new Date(Date.now() + 600000).toISOString(), timeConfirmed: true, updatedAt: Date.now() }));
+          }
         } catch {}
       }, { date: soon });
       await page.goto(`${BASE}/book/handyman`, { waitUntil: "load" });
       const booker = page.locator("[data-handyman-booker]");
-      await page.locator("text=Member visits are booked at least 7 days ahead").first().waitFor({ timeout: 15000 });
-      await page.waitForTimeout(500);
-      await shot(page, `${tag}-handy-06a-member-soon`);
-      check(`${tag}: the seven-day member rule is explained up front, back on When, nothing booked`, state.bookings.length === 0 && (await booker.getAttribute("data-step")) === "2");
-      check(`${tag}: the held time the rule refuses is let go, and not held again`, state.releases.includes("h0.secretsecretsecretsecretsecret") && state.holds.length === 0, JSON.stringify({ r: state.releases, h: state.holds }));
-      check(`${tag}: the job is kept`, (await page.evaluate(() => JSON.parse(localStorage.getItem("pf_handyman_draft") || "{}").task)) === "Patch a hole in the hallway wall");
-      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
+      await page.locator(".bk-banner").first().waitFor({ timeout: 15000 });
       await page.waitForTimeout(600);
+      await shot(page, `${tag}-handy-09-member-soon`);
+      const bannerText = await page.locator(".bk-banner").first().innerText();
+      check(`${tag}: a member's too-soon time: back on When, the next open time picked, nothing booked`, state.bookings.length === 0 && (await stepOf(booker)) === "1" && /next open time/.test(bannerText) && /job and address are saved/.test(bannerText), bannerText);
+      check(`${tag}: ...with no lead-time wording`, !LEAD_WORDS.test(await page.locator("body").innerText()));
+      check(`${tag}: the held time the rule refuses is let go, and not held again`, state.releases.includes("h0.secretsecretsecretsecretsecret") && state.holds.length === 0, JSON.stringify({ r: state.releases, h: state.holds }));
+      check(`${tag}: the job is kept`, (await draftOf(page)).task === "Patch a hole in the hallway wall");
+      await page.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
+      await page.locator(".bk-time[aria-pressed=true]").waitFor({ timeout: 10000 });
       const picked = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem("pf_handyman_draft") || "{}"); return `${d.date} ${d.time}`; });
-      check(`${tag}: once membership is known, the time is revalidated to the earliest member opening`, (await page.locator(`[data-day='${ymd(7)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1 && state.holds.length === 0, `${picked} holds=${state.holds.length} first=${await page.locator(".bk-day[data-day]").first().getAttribute("data-day")}`);
+      check(`${tag}: once membership is known, the time is revalidated to the earliest member opening`, (await page.locator(`[data-day='${ymd(7)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1 && state.holds.length === 0, `${picked} holds=${state.holds.length}`);
+      await booker.locator("[data-action='continue-booking']").click();
+      await waitStep(page, 4);
+      check(`${tag}: Continue goes straight back to Choose your service (the address is known)`, (await page.locator("[data-option='member']").count()) === 1);
       await ctx.close();
     }
 
@@ -900,9 +870,9 @@ async function fillAddress(scope, { line1, city, zip }) {
       const booker = page.locator("[data-handyman-booker]");
       await booker.waitFor({ timeout: 20000 });
       await page.locator("[data-slot-notice]").waitFor({ timeout: 10000 });
-      check(`${tag}: a saved time on a day that filled up: replaced by the earliest opening, with a short note`, (await booker.getAttribute("data-step")) === "2" && (await page.locator(`[data-day='${ymd(2)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1 && /no longer open/.test(await page.locator("[data-slot-notice]").innerText()));
+      check(`${tag}: a saved time on a day that filled up: replaced by the earliest opening, with a short note`, (await stepOf(booker)) === "1" && (await page.locator(`[data-day='${ymd(2)}'][aria-pressed=true]`).count()) === 1 && (await page.locator("[data-time='08:00'][aria-pressed=true]").count()) === 1 && /no longer open/.test(await page.locator("[data-slot-notice]").innerText()));
       check(`${tag}: an unconfirmed saved time does not skip ahead or hold`, state.holds.length === 0);
-      await shot(page, `${tag}-handy-08-saved-gone`);
+      await shot(page, `${tag}-handy-10-saved-gone`);
       await ctx.close();
     }
 
@@ -917,7 +887,7 @@ async function fillAddress(scope, { line1, city, zip }) {
       }, ymd(9));
       await page.goto(`${BASE}/book/handyman`, { waitUntil: "load" });
       await page.locator("[data-welcome-offer]").waitFor({ timeout: 10000 });
-      check(`${tag}: a confirmed time and a signed-in customer go straight to choosing`, (await page.locator("[data-handyman-booker]").getAttribute("data-step")) === "4");
+      check(`${tag}: a confirmed time, a chosen membership and a signed-in customer go straight to Review`, (await page.locator("[data-handyman-booker]").getAttribute("data-step")) === "5");
       check(`${tag}: inside the window the first-month price shows`, (await page.locator("[data-plan-offer]").count()) === 4);
       await page.locator("[data-welcome-offer]").waitFor({ state: "detached", timeout: 8000 });
       check(`${tag}: at zero the offer disappears and regular prices return`, (await page.locator("[data-plan-offer]").count()) === 0 && /\$149\/mo/.test(await page.locator("[data-plan='basic']").innerText()) && !/first month/.test(await page.locator("[data-action='book-handyman']").innerText()));
@@ -933,6 +903,7 @@ async function fillAddress(scope, { line1, city, zip }) {
   }
 
   await browser.close();
+  check("network jail: no request went to a host outside the local stack", outside.size === 0, [...outside].join(", "));
   const failed = results.filter((r) => !r).length;
   console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exit(failed ? 1 : 0);

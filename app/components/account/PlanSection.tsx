@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ArrowsUpDownIcon, CreditCardIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "@/lib/useAuth";
 import {
   cancelSubscription,
@@ -900,74 +901,44 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
 
                   return (
                     <Card key={subscription._id} className="max-w-[620px]">
-                      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <div className="text-sm font-semibold text-[color:var(--ui-accent-ink)]">
-                            {statusLabel(subscription, { hideCancellationUi })}
-                          </div>
-                          <h3 className="mt-1 text-xl font-semibold text-[color:var(--ui-ink)] sm:text-2xl">
+                      {/* Final refinement (2026-12): one summary instead of four boxes saying the same things. */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-[19px] font-semibold tracking-[-0.01em] text-[color:var(--ui-ink)]">
                             {formatPlanName(plan)} plan
                           </h3>
-                          <p className="mt-2 text-sm leading-relaxed text-[color:var(--ui-text-2)]">
-                            {formatAddress(subscription)}
-                          </p>
+                          <p className="mt-0.5 text-[13.5px] text-[color:var(--ui-text-2)]">{formatAddress(subscription)}</p>
                         </div>
-
-                        <div className="rounded-[10px] border border-[color:var(--ui-line)] bg-white/70 px-4 py-3 text-right">
-                          <div className="text-2xl font-semibold text-[color:var(--ui-ink)]">
-                            $
-                            {planAmountForCycle(
-                              subscription.planPrice,
-                              plan,
-                              subscription.billingCycle
-                            )}
-                          </div>
-                          <div className="text-sm text-[color:var(--ui-text-2)]">
-                            /{subscription.billingCycle === "annual" ? "year" : "month"}
+                        <div className="shrink-0 text-right">
+                          <div className="ui-num text-[20px] font-semibold text-[color:var(--ui-ink)]">
+                            ${planAmountForCycle(subscription.planPrice, plan, subscription.billingCycle)}
+                            <span className="text-[13px] font-medium text-[color:var(--ui-text-2)]">
+                              /{subscription.billingCycle === "annual" ? "yr" : "mo"}
+                            </span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div className="rounded-[10px] border border-[color:var(--ui-line)] bg-white/70 px-4 py-3">
-                          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--ui-text-2)]">
-                            Billing
-                          </div>
-                          <div className="mt-1 text-sm font-semibold text-[color:var(--ui-ink)] capitalize">
-                            {subscription.billingCycle}
-                          </div>
+                      <dl className="plan-facts">
+                        <div>
+                          <dt>Status</dt>
+                          <dd data-plan-status>{statusLabel(subscription, { hideCancellationUi })}</dd>
                         </div>
-                        <div className="rounded-[10px] border border-[color:var(--ui-line)] bg-white/70 px-4 py-3">
-                          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--ui-text-2)]">
-                            {subscription.cancelAtPeriodEnd ? "Active Until" : "Renewal"}
-                          </div>
-                          <div className="mt-1 text-sm font-semibold text-[color:var(--ui-ink)]">
-                            {renewalDate || "On file"}
-                          </div>
+                        <div>
+                          <dt>{subscription.cancelAtPeriodEnd ? "Active until" : "Renews"}</dt>
+                          <dd>{renewalDate || "On file"}</dd>
                         </div>
-                        <div className="rounded-[10px] border border-[color:var(--ui-line)] bg-white/70 px-4 py-3">
-                          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--ui-text-2)]">
-                            Status
-                          </div>
-                          <div className="mt-1 text-sm font-semibold text-[color:var(--ui-ink)]">
-                            {statusLabel(subscription, { hideCancellationUi })}
-                          </div>
+                        <div>
+                          <dt>Billing</dt>
+                          <dd className="capitalize">{subscription.billingCycle}</dd>
                         </div>
-                      </div>
+                      </dl>
 
-                      <div className="mt-4">
-                        <div className="mb-2 text-sm font-semibold text-[color:var(--ui-ink)]">
-                          Included with this plan
-                        </div>
-                        <ul className="space-y-2 text-sm text-[color:var(--ui-text-2)]">
-                          {PLAN_INCLUDES[plan].map((item) => (
-                            <li key={`${subscription._id}-${item}`} className="flex gap-2">
-                              <span className="font-bold text-[color:var(--ui-accent-ink)]">&bull;</span>
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                      <ul className="ui-checks mt-3 text-[14px]">
+                        {PLAN_INCLUDES[plan].map((item) => (
+                          <li key={`${subscription._id}-${item}`}>{item}</li>
+                        ))}
+                      </ul>
 
                       {/*
                         Loyalty sits on the membership card, per property,
@@ -1007,13 +978,13 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
                         </div>
                       ) : null}
 
-                      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                      <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                         {showCancellationUi && subscription.cancelAtPeriodEnd ? (
                           <button
                             type="button"
                             disabled={isReactivating}
                             onClick={() => handleReactivate(subscription)}
-                            className="block w-full rounded-[10px] bg-[color:var(--ui-ink)] py-3 text-center text-base font-semibold text-white transition-colors hover:bg-[color:var(--ui-ink-2)] disabled:opacity-60"
+                            className="ui-btn ui-btn--primary ui-btn--block disabled:opacity-60"
                           >
                             {isReactivating ? "Reactivating..." : "Reactivate plan"}
                           </button>
@@ -1021,9 +992,11 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
                           <button
                             type="button"
                             onClick={() => openManagePlan(subscription)}
-                            className="block w-full rounded-[10px] bg-[color:var(--ui-ink)] py-3 text-center text-base font-semibold text-white transition-colors hover:bg-[color:var(--ui-ink-2)]"
+                            className="ui-btn ui-btn--primary ui-btn--block"
+                            data-action="manage-billing"
                           >
-                            Manage Billing
+                            <CreditCardIcon aria-hidden="true" className="h-5 w-5" />
+                            Billing &amp; invoices
                           </button>
                         )}
 
@@ -1034,10 +1007,11 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
                               setPlanChangeInitial(null);
                               setPlanChangeTarget(subscription);
                             }}
-                            className="w-full rounded-[10px] border border-[#306EEC] bg-white py-3 text-base font-semibold text-[#1D4ED8] transition hover:bg-[#F0F6FF]"
+                            className="ui-btn ui-btn--secondary ui-btn--block"
                             data-action="change-plan"
                           >
-                            Upgrade or downgrade
+                            <ArrowsUpDownIcon aria-hidden="true" className="h-5 w-5" />
+                            Change plan
                           </button>
                         ) : null}
 
@@ -1051,67 +1025,28 @@ export function PlanSection({ hideCancellationUi = false }: PlanSectionProps = {
                               (cancelTarget?._id === subscription._id && cancelMode === "checking")
                             }
                             onClick={() => openCancelFlow(subscription)}
-                            className="w-full rounded-[10px] border border-[color:var(--ui-line)] bg-white/70 py-3 text-base font-semibold text-[color:var(--ui-ink)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+                            className="ui-btn ui-btn--ghost ui-btn--block !text-[#b4342b] disabled:cursor-not-allowed disabled:opacity-60"
+                            data-action="cancel-membership"
                           >
                             {subscription.cancelAtPeriodEnd
                               ? "Cancellation scheduled"
                               : cancelTarget?._id === subscription._id && cancelMode === "checking"
                               ? "Checking options..."
-                              : "Cancel Membership"}
+                              : "Cancel membership"}
                           </button>
                         ) : null}
                       </div>
 
-                      {subscription.stripeManaged ? (
-                        <div className="mt-1 text-xs font-semibold text-[color:var(--ui-text-2)]">
-                          {showCancellationUi
-                            ? "Billing settings include plan changes, payment methods, invoices, and cancellation review."
-                            : "Billing settings include plan changes, payment methods, and invoices."}
+                      {showCancellationUi && subscription.cancelAtPeriodEnd ? (
+                        <div className="mt-3 text-xs text-[color:var(--ui-text-2)]">
+                          Service continues until {cancellationDate || renewalDate || "the end of the current period"}. You can reactivate anytime before that.
                         </div>
                       ) : null}
-
-                      <div className="mt-3 text-xs text-[color:var(--ui-text-2)]">
-                        {showCancellationUi && subscription.cancelAtPeriodEnd
-                          ? `Service continues until ${cancellationDate || renewalDate || "the end of the current period"}. You can reactivate anytime before that.`
-                          : pendingPlan
-                            ? `${pendingPlan} is scheduled for ${pendingChangeDate || renewalDate || "your next billing date"}, while your current plan stays active now.`
-                            : "You can manage your plan and book online anytime."}
-                      </div>
                     </Card>
                   );
                 })}
               </div>
 
-              <Card className="max-w-[620px] h-fit">
-                <h3 className="mb-3 text-lg font-semibold text-[color:var(--ui-ink)] sm:text-xl">Need help before reaching out?</h3>
-                <p className="text-sm leading-relaxed text-[color:var(--ui-text-2)]">
-                  Most answers are available in your booking and plan details.
-                </p>
-
-                <div className="mt-5 space-y-3">
-                  <Link
-                    href="/membership/plans"
-                    className="flex items-center justify-between rounded-[10px] border border-[color:var(--ui-line)] bg-white/70 px-4 py-3 text-sm font-semibold text-[color:var(--ui-ink)] transition hover:bg-white"
-                  >
-                    <span>How often can I book?</span>
-                    <span className="text-[color:var(--ui-accent-ink)]">Open</span>
-                  </Link>
-                  <Link
-                    href="/book?visit=membership"
-                    className="flex items-center justify-between rounded-[10px] border border-[color:var(--ui-line)] bg-white/70 px-4 py-3 text-sm font-semibold text-[color:var(--ui-ink)] transition hover:bg-white"
-                  >
-                    <span>Book your next visit</span>
-                    <span className="text-[color:var(--ui-accent-ink)]">Go</span>
-                  </Link>
-                </div>
-
-                <div className="mt-6 rounded-[10px] border border-[color:var(--ui-line)] bg-white/80 p-4">
-                  <div className="text-sm font-semibold text-[color:var(--ui-ink)]">Simple monthly pricing</div>
-                  <div className="mt-1 text-sm text-[color:var(--ui-text-2)]">
-                    No estimates. No surprises. Each visit covers up to 90 minutes of work.
-                  </div>
-                </div>
-              </Card>
             </div>
 
             {historicalSubscriptions.length ? (

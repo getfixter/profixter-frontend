@@ -30,6 +30,8 @@ export default function FloatingCallButton() {
   if (surfaceFor(pathname) !== "site") return null;
   // The membership purchase path has the number in its header and its Pay button in a bottom bar.
   if (pathname === "/join" || pathname.startsWith("/join/")) return null;
+  // The booking steps keep the screen for the step in hand; Call is in the menu.
+  if (pathname === "/book/handyman") return null;
   return <CallButton pathname={pathname} />;
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useState } from "react";
 import "../booking4/booking4.css";
 import SlotPicker, { formatWhen } from "../booking4/SlotPicker";
@@ -55,7 +56,8 @@ export default function RescheduleSheet({ bookingId, currentLabel, onClose, onMo
     }
   };
 
-  return (
+  // Portalled: an ancestor with a transform (a press or entrance animation) would trap a fixed overlay.
+  return createPortal(
     <div
       data-kb-overlay
       className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
@@ -114,6 +116,7 @@ export default function RescheduleSheet({ bookingId, currentLabel, onClose, onMo
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

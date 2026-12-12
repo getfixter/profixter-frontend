@@ -161,6 +161,16 @@ export function beginSession(): unknown {
  * field is already the answer to both.
  */
 export async function fetchSuggestions(input: string, sessionToken: unknown): Promise<Suggestion[]> {
+  return (await fetchSuggestionsOrFail(input, sessionToken)) || [];
+}
+
+/**
+ * The same lookup, but null when Google REFUSED it (invalid or restricted key,
+ * quota, outage) rather than found nothing. The field uses the difference: a
+ * refused lookup will refuse every keystroke, so it switches to typing the
+ * address out instead of waiting for a list that never comes.
+ */
+export async function fetchSuggestionsOrFail(input: string, sessionToken: unknown): Promise<Suggestion[] | null> {
   const query = input.trim();
   if (query.length < 3) return [];
 
@@ -194,7 +204,7 @@ export async function fetchSuggestions(input: string, sessionToken: unknown): Pr
       })
       .filter(Boolean) as Suggestion[];
   } catch {
-    return [];
+    return null;
   }
 }
 

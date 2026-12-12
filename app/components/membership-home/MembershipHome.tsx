@@ -37,7 +37,7 @@ export default function MembershipHome({ data }: { data: HomeData }) {
           <div className="mh-bookcopy">
             <h1 id="mh-title">Book a handyman online, 24/7</h1>
             <p className="mh-hero__lede">
-              Serving homes across Long Island, in Nassau and Suffolk. Online booking is open 24/7.
+              Nassau and Suffolk, Long Island. Online booking is open 24/7.
             </p>
             {data.rating ? (
               <a href="#reviews" className="mh-proof">

@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import React, { useEffect, useRef } from "react";
 import type { LoyaltyStatus, ManagedSubscription } from "@/lib/subscription-service";
 
@@ -293,7 +294,8 @@ export default function ManagePlanModal({
   const hasLoyalty =
     !!loyalty?.enabled && (loyalty.eligible || loyalty.reason === "annual_membership");
 
-  return (
+  // Portalled: an ancestor with a transform (a press or entrance animation) would trap a fixed overlay.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 px-0 sm:items-center sm:px-4"
       onClick={() => {
@@ -393,7 +395,8 @@ export default function ManagePlanModal({
           view invoices and change your plan.
         </p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

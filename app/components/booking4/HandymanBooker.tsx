@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeftIcon } from "@heroicons/react/24/outline";
 import "./booking4.css";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1048,8 +1049,21 @@ export default function HandymanBooker({
       {user && isMemberHome && selectedHome ? <LoyaltyEarnedPopup addressId={selectedHome._id} /> : null}
       {!embedded ? (
         <header className="bk-head">
-          <span className="bk-eyebrow">Book a handyman · Step {step} of 5</span>
-          <h1 className="bk-title">{STEP_TITLES[step]}</h1>
+          {step > 1 ? (
+            <button
+              type="button"
+              className="bk-back"
+              aria-label="Back"
+              data-action="back"
+              onClick={() => setStep(step === 5 ? 4 : step === 4 || step === 3 ? 2 : 1)}
+            >
+              <ChevronLeftIcon aria-hidden="true" />
+            </button>
+          ) : null}
+          <div className="bk-head__text">
+            <span className="bk-eyebrow">Step {step} of 5</span>
+            <h1 className="bk-title">{STEP_TITLES[step]}</h1>
+          </div>
         </header>
       ) : null}
       {!embedded ? (
@@ -1176,7 +1190,6 @@ export default function HandymanBooker({
           <div className="bk-actions bk-actions--bar" data-fixed-bottom>
             <button type="button" className="bk-btn bk-btn--primary bk-btn--block" onClick={goFromWhere} data-action="continue-where">Continue</button>
           </div>
-          <button type="button" className="bk-link bk-center" onClick={() => setStep(1)}>Back</button>
         </section>
       )}
 
@@ -1195,7 +1208,6 @@ export default function HandymanBooker({
             Already have an account?{" "}
             <button type="button" className="bk-link" onClick={() => signIn("signin")} data-action="sign-in">Sign in</button>
           </p>
-          <button type="button" className="bk-link bk-center" onClick={() => setStep(2)}>Back</button>
         </section>
       )}
 
@@ -1257,7 +1269,6 @@ export default function HandymanBooker({
           <p className="bk-note bk-center" style={{ marginTop: 12 }}>
             <Link href="/membership/plans" data-link="compare-plans">Compare membership plans</Link>
           </p>
-          <button type="button" className="bk-link bk-center" onClick={() => setStep(2)}>Back</button>
         </section>
       )}
 

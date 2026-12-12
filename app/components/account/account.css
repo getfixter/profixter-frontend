@@ -585,3 +585,52 @@
     transform: none;
   }
 }
+
+/* ---------------------------------------------------------------- */
+/* Final refinement (2026-12): icon tiles, allowance, row icons        */
+/* ---------------------------------------------------------------- */
+.acct-allowance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 14px;
+  font-size: var(--ui-fs-small);
+  color: var(--ui-text-2);
+}
+.acct-allowance svg { width: 18px; height: 18px; color: var(--ui-accent); }
+
+/* Square-ish tiles: icon over a short label, the iOS control-centre shape. */
+.acct-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.acct-quick--2 { grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
+.acct-quick__btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: max(60px, var(--tap, 44px));
+  padding: 8px 6px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg-soft);
+  color: var(--ui-ink);
+  font-size: var(--ui-fs-micro);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  text-decoration: none;
+}
+.acct-quick__btn svg { width: 22px; height: 22px; color: var(--ui-accent); stroke-width: 1.8; }
+.acct-quick__btn:hover { border-color: var(--ui-line-strong, #cfd6e0); background: #fff; }
+
+.acct-row { justify-content: flex-start; min-height: max(52px, var(--tap, 44px)); }
+.acct-row__icon { flex: none; width: 22px; height: 22px; color: var(--ui-text-3); stroke-width: 1.7; }
+.acct-row--danger .acct-row__icon { color: #b4342b; }
+.acct-row__chev { margin-left: auto; }

@@ -1,6 +1,19 @@
 ﻿"use client";
 
 import Image from "next/image";
+import "./visit-card.css";
+import {
+  BanknotesIcon,
+  CalendarDaysIcon,
+  CameraIcon,
+  ChatBubbleBottomCenterTextIcon,
+  MapPinIcon,
+  PencilSquareIcon,
+  PhoneIcon,
+  StarIcon,
+  WrenchScrewdriverIcon,
+  XMarkIcon,
+} from "@heroicons/react/24/outline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { addBookingDetails } from "@/lib/booking-service";
@@ -99,7 +112,7 @@ function detailLockReason(booking: Booking) {
   }
   const hours = hoursUntilVisit(booking);
   if (hours === null || hours <= 48) {
-    return "Appointment can only be updated more than 48 hours before the visit.";
+    return "Details and photos lock 48 hours before the visit.";
   }
   return "";
 }
@@ -199,10 +212,6 @@ function formatAddress(b: Booking) {
   return parts.join(", ");
 }
 
-function sanitizeTel(phone: string) {
-  return String(phone || "").replace(/[^\d+]/g, "");
-}
-
 function Gallery({ images = [] }: { images?: string[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const safe = (images || []).filter((u) => u && !u.startsWith("local://"));
@@ -211,7 +220,7 @@ function Gallery({ images = [] }: { images?: string[] }) {
 
   return (
     <>
-      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
         {safe.slice(0, 8).map((src, i) => (
           <button
             key={src + i}
@@ -586,7 +595,6 @@ function BookingCard({
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const addr = formatAddress(booking);
-  const phone = booking.phone || me?.phone;
   const memberBooking = isMemberBooking(booking);
   const memberCanSelfCancel = memberBooking && hasActiveMembershipForBooking(me, booking);
   const showCancel = canCancel(booking.status) && memberCanSelfCancel;
@@ -608,181 +616,108 @@ function BookingCard({
   const canAddAppointmentDetails = canAddDetails(booking.status);
   const detailsLockReason = canAddAppointmentDetails ? detailLockReason(booking) : "";
 
+  const kindBadge = isFullDay ? "Full Day Fixter" : isOneTime ? "One-Time Visit" : booking.upgrade?.freeVisit ? "Free Visit" : "";
+  const addPhotos = Boolean(booking.libraryReference && !booking.images?.length);
+
+  /*
+   * Final refinement (2026-12): one compact card. Date first (the thing people
+   * look for), then the job, the address and the note without field labels,
+   * then icon actions in one row. The old trailing phone button dialled the
+   * customer's OWN number (booking.phone), so it is gone.
+   */
   return (
-    <div className="bg-white border border-[#E0E6F5] rounded-[8px] overflow-hidden transition hover:border-[#C7D9FF]">
-      {/* Card header */}
-      <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-[#F0F4FF]">
-        <div>
-          <div className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#9CA3AF]">
-            Visit #{bookingId}
-          </div>
-          <div className="text-[14px] font-semibold text-[#313234] mt-0.5">
-            {formatNY(booking.date)}
+    <div className="vc" data-visit-card={bookingId}>
+      <div className="vc__head">
+        <div className="min-w-0">
+          <div className="vc__when">{formatNY(booking.date)}</div>
+          <div className="vc__id">
+            #{bookingId}
+            {kindBadge ? (
+              <span className="vc__kind" data-badge={booking.upgrade?.freeVisit && !isFullDay && !isOneTime ? "free-visit" : undefined}>
+                {kindBadge}
+              </span>
+            ) : null}
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1.5">
-          {isFullDay ? (
-            <span className="rounded-[6px] border border-[#D9E4FF] bg-[#F0F7FF] px-2.5 py-1 text-[11px] font-bold text-[#1D4ED8]">
-              Full Day Fixter
-            </span>
-          ) : isOneTime ? (
-            <span className="rounded-[6px] border border-[#D9E4FF] bg-[#F0F7FF] px-2.5 py-1 text-[11px] font-bold text-[#1D4ED8]">
-              One-Time Visit
-            </span>
-          ) : booking.upgrade?.freeVisit ? (
-            <span className="rounded-[6px] border border-[#D9E4FF] bg-[#F0F7FF] px-2.5 py-1 text-[11px] font-bold text-[#1D4ED8]" data-badge="free-visit">
-              Free Visit
-            </span>
-          ) : null}
-          <span className={`px-2.5 py-1 rounded-[6px] text-[11px] font-bold border ${statusBadge(booking.status)}`}>
-            {statusLabel(booking.status)}
-          </span>
-        </div>
+        <span className={`vc__status ${statusBadge(booking.status)}`}>{statusLabel(booking.status)}</span>
       </div>
 
-      {/* Card body */}
-      <div className="p-4 space-y-2.5">
-        {/* Service */}
-        <div className="flex items-start gap-2.5">
-          <div className="flex-shrink-0 w-6 h-6 rounded-full bg-[#EEF2FF] flex items-center justify-center mt-0.5">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#306EEC" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-            </svg>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-[0.08em]">Service</div>
-            <div className="text-[13px] font-semibold text-[#313234] leading-snug">{serviceLabel}</div>
-            {isOneTime && (
-              <div className="mt-1 text-[12px] font-semibold text-[#6A6D71]">
-                $99 / 90-minute paid request
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Address */}
-        {addr && (
-          <div className="flex items-start gap-2.5">
-            <div className="flex-shrink-0 w-6 h-6 rounded-full bg-[#EEF2FF] flex items-center justify-center mt-0.5">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#306EEC" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-[0.08em]">Address</div>
-              <div className="text-[13px] text-[#313234] leading-snug">{addr}</div>
-            </div>
-          </div>
-        )}
-
-        {/* Note */}
-        {booking.note && (
-          <div className="flex items-start gap-2.5">
-            <div className="flex-shrink-0 w-6 h-6 rounded-full bg-[#EEF2FF] flex items-center justify-center mt-0.5">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#306EEC" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-[0.08em]">Notes</div>
-              <div className="text-[13px] text-[#313234] whitespace-pre-wrap leading-snug">{booking.note}</div>
-            </div>
-          </div>
-        )}
+      <div className="vc__body">
+        <p className="vc__task">
+          <WrenchScrewdriverIcon aria-hidden="true" />
+          <span>
+            {serviceLabel}
+            {isOneTime ? <span className="vc__muted"> · $99, up to 90 min</span> : null}
+          </span>
+        </p>
+        {addr ? (
+          <p className="vc__line">
+            <MapPinIcon aria-hidden="true" />
+            <span>{addr}</span>
+          </p>
+        ) : null}
+        {booking.note ? (
+          <p className="vc__line vc__note">
+            <ChatBubbleBottomCenterTextIcon aria-hidden="true" />
+            <span>{booking.note}</span>
+          </p>
+        ) : null}
 
         {/* The Profixter example chosen at booking: job type, never a photo of the home. */}
         {libraryLabel(booking.libraryReference) && (
-          <div className="flex items-center gap-3 rounded-[8px] border border-[#D9E4FF] bg-[#F5F8FF] p-2.5">
+          <div className="flex items-center gap-3 rounded-[10px] border border-[#D9E4FF] bg-[#F5F8FF] p-2.5">
             <LibraryThumb
               itemKey={booking.libraryReference || ""}
               label={libraryLabel(booking.libraryReference)}
-              className="h-12 w-12 flex-none rounded-[6px]"
+              className="h-11 w-11 flex-none rounded-[6px]"
             />
             <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#306EEC]">Profixter example</div>
-              <div className="text-[13px] font-semibold text-[#313234]">{libraryLabel(booking.libraryReference)}</div>
+              <div className="text-[12px] font-semibold text-[#313234]">Example: {libraryLabel(booking.libraryReference)}</div>
               {!booking.images?.length && (
-                <div className="text-[12px] leading-4 text-[#6A6D71]">
-                  Real photos of the actual issue help your Fixter prepare.
-                </div>
+                <div className="text-[12px] leading-4 text-[#6A6D71]">Real photos help your Fixter prepare.</div>
               )}
             </div>
           </div>
         )}
 
-        {/* Photos */}
-        {!!booking.images?.length && (
-          <div>
-            <div className="text-[11px] font-semibold text-[#9CA3AF] uppercase tracking-[0.08em] mb-2">
-              {booking.libraryReference ? "Your photos" : "Photos"} ({booking.images.length})
-            </div>
-            <Gallery images={booking.images} />
-          </div>
-        )}
+        {!!booking.images?.length && <Gallery images={booking.images} />}
 
         <UpgradeStatus upgrade={booking.upgrade} />
 
         {canOfferUpgrade(booking) && (
-          <div className="pt-1">
+          <div>
             <button
               type="button"
               onClick={() => onUpgradeClick(booking)}
-              className="min-h-[max(44px,var(--tap,44px))] w-full rounded-[8px] bg-[#0B1628] px-3 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#1B2A44]"
+              className="min-h-[max(44px,var(--tap,44px))] w-full rounded-[10px] bg-[#0B1628] px-3 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#1B2A44]"
               data-action="upgrade-visit"
             >
               Upgrade to a handyman visit
             </button>
             <div className="mt-1.5 text-center text-[12px] text-[#6A6D71]">
-              Keep this time and get the work done: a membership or a One-Time Visit.
+              Keep this time and get the work done.
             </div>
           </div>
         )}
 
-        {/* Actions */}
-        {canAddAppointmentDetails && (
-          <div className="pt-1">
-            {!detailsLockReason ? (
-              <button
-                type="button"
-                onClick={() => setDetailsOpen(true)}
-                className={
-                  booking.libraryReference && !booking.images?.length
-                    ? "w-full rounded-[8px] bg-[#306EEC] px-3 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#2557C7]"
-                    : "w-full rounded-[8px] border border-[#D9E4FF] bg-[#F0F7FF] px-3 py-2.5 text-[13px] font-semibold text-[#1D4ED8] transition hover:bg-[#E6F0FF]"
-                }
-              >
-                {booking.libraryReference && !booking.images?.length ? "Add real photos" : "Edit details or photos"}
-              </button>
-            ) : (
-              <div className="rounded-[8px] border border-[#E0E6F5] bg-[#F8FAFF] px-3 py-2.5 text-[12px] font-semibold text-[#6A6D71]">
-                {detailsLockReason}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex gap-2 pt-1">
+        {/* Actions: icon over a short label, one row. */}
+        <div className="vc__actions">
+          {canAddAppointmentDetails && !detailsLockReason ? (
+            <button type="button" onClick={() => setDetailsOpen(true)} className={addPhotos ? "vc__act vc__act--primary" : "vc__act"} data-action="edit-visit">
+              {addPhotos ? <CameraIcon aria-hidden="true" /> : <PencilSquareIcon aria-hidden="true" />}
+              <span>{addPhotos ? "Add photos" : "Edit"}</span>
+            </button>
+          ) : null}
           {showReschedule && (
-            <button
-              type="button"
-              onClick={() => onRescheduleClick(booking)}
-              className="min-h-[44px] flex-1 rounded-[8px] border border-[#D9E4FF] bg-[#F0F7FF] py-2.5 text-[13px] font-semibold text-[#1D4ED8] transition hover:bg-[#E6F0FF]"
-              data-action="reschedule-visit"
-            >
-              Reschedule
+            <button type="button" onClick={() => onRescheduleClick(booking)} className="vc__act" data-action="reschedule-visit">
+              <CalendarDaysIcon aria-hidden="true" />
+              <span>Reschedule</span>
             </button>
           )}
           {showCancel && (
-            <button
-              type="button"
-              data-action="cancel-visit"
-              onClick={() => onCancelClick(booking)}
-              disabled={cancelLoading}
-              className="flex-1 py-2.5 rounded-[8px] text-[13px] font-semibold border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {cancelLoading ? "..." : "Cancel visit"}
+            <button type="button" data-action="cancel-visit" onClick={() => onCancelClick(booking)} disabled={cancelLoading} className="vc__act vc__act--danger">
+              <XMarkIcon aria-hidden="true" />
+              <span>{cancelLoading ? "..." : "Cancel"}</span>
             </button>
           )}
           {/*
@@ -793,49 +728,25 @@ function BookingCard({
             normal Cancel button above, which is what returns the entitlement.
           */}
           {showCallToChange && (
-            <a
-              href="tel:631-599-1363"
-              className="flex-1 rounded-[8px] border border-[#D9E4FF] bg-[#F0F7FF] px-3 py-2.5 text-center text-[13px] font-semibold text-[#1D4ED8] transition hover:bg-[#E6F0FF]"
-            >
-              {isFullDay
-                ? "Change or cancel: call 631-599-1363"
-                : "Reschedule or cancel: call 631-599-1363"}
+            <a href="tel:631-599-1363" className="vc__act vc__act--wide" data-action="call-to-change">
+              <PhoneIcon aria-hidden="true" />
+              <span>{isFullDay ? "Call to change or cancel" : "Call to reschedule or cancel"}</span>
             </a>
           )}
           {isCompletedStatus(booking.status) && (
             <>
-              <a
-                href={tipHrefFor(booking)}
-                target="_blank"
-                rel="noreferrer"
-                data-tip-link="account"
-                className="flex-1 py-2.5 rounded-[8px] text-[13px] font-semibold border border-[#E0E6F5] text-[#6A6D71] bg-white hover:bg-[#F8FAFF] transition text-center"
-              >
-                Leave a tip
+              <a href={tipHrefFor(booking)} target="_blank" rel="noreferrer" data-tip-link="account" className="vc__act">
+                <BanknotesIcon aria-hidden="true" />
+                <span>Leave a tip</span>
               </a>
-              <a
-                href={reviewHref("account")}
-                target="_blank"
-                rel="noreferrer"
-                data-review-link="account"
-                className="flex-1 py-2.5 rounded-[8px] text-[13px] font-semibold border border-[#E0E6F5] bg-white text-[#6A6D71] hover:bg-[#F8FAFF] transition text-center"
-              >
-                Leave a review
+              <a href={reviewHref("account")} target="_blank" rel="noreferrer" data-review-link="account" className="vc__act">
+                <StarIcon aria-hidden="true" />
+                <span>Leave a review</span>
               </a>
             </>
           )}
-          {phone && (
-            <a
-              href={`tel:${sanitizeTel(phone)}`}
-              className="flex-shrink-0 w-10 h-10 rounded-[8px] border border-[#E0E6F5] bg-white flex items-center justify-center hover:bg-[#F8FAFF] transition"
-              title={`Call ${phone}`}
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#306EEC" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13.6a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 3h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8 10.91a16 16 0 0 0 6 6l1.27-.85a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 18.09z" />
-              </svg>
-            </a>
-          )}
         </div>
+        {canAddAppointmentDetails && detailsLockReason ? <p className="vc__lock">{detailsLockReason}</p> : null}
       </div>
 
       <AddDetailsModal
@@ -1117,13 +1028,10 @@ export default function BookingsSection({ variant = "page" }: { variant?: "page"
   return (
     <div className="w-full">
       {/* Header */}
-      <div className="mb-5">
-        <h2 className="text-[21px] font-bold text-[#313234]" id={inAccount ? "acct-visits" : undefined}>
+      <div className="mb-3">
+        <h2 className="text-[18px] font-bold tracking-[-0.01em] text-[#0B1628]" id={inAccount ? "acct-visits" : undefined}>
           {inAccount ? "Your visits" : "My Visits"}
         </h2>
-        <p className="text-[13px] text-[#6A6D71] mt-0.5">
-          {inAccount ? "Edit, reschedule or cancel upcoming visits" : "Upcoming and past home visits"}
-        </p>
       </div>
 
       {movedNotice ? (
@@ -1193,26 +1101,21 @@ export default function BookingsSection({ variant = "page" }: { variant?: "page"
         </div>
       </div>}
 
-      {/* Status filter tabs */}
+      {/* Status filter: one segmented control, full width, no sideways scroll. */}
       {!loading && !error && (
-        <div className="flex gap-1.5 mb-4 overflow-x-auto scrollbar-none pb-0.5">
+        <div className="vc-seg" role="tablist" aria-label="Show visits">
           {FILTER_TABS.map((t) => (
             <button
               key={t.key}
               type="button"
+              role="tab"
+              aria-selected={filter === t.key}
               onClick={() => setFilter(t.key)}
-              className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] text-[13px] font-semibold transition ${
-                filter === t.key
-                  ? "bg-[#306EEC] text-white"
-                  : "bg-white border border-[#E0E6F5] text-[#6A6D71] hover:text-[#313234] hover:border-[#C7D9FF]"
-              }`}
+              className="vc-seg__btn"
+              data-filter={t.key}
             >
               {t.label}
-              <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-[6px] ${
-                filter === t.key ? "bg-white/20 text-white" : "bg-[#EEF2FF] text-[#6A6D71]"
-              }`}>
-                {counts[t.key]}
-              </span>
+              <span className="vc-seg__n">{counts[t.key]}</span>
             </button>
           ))}
         </div>
@@ -1234,7 +1137,7 @@ export default function BookingsSection({ variant = "page" }: { variant?: "page"
 
       {!loading && !error && filtered.length === 0 && (
         <div className="bg-white border border-[#E0E6F5] rounded-[8px] p-8 text-center">
-          <div className="mb-3 text-[26px] text-[#306EEC]">Visit</div>
+          <CalendarDaysIcon aria-hidden="true" className="mx-auto mb-2 h-8 w-8 text-[#306EEC]" />
           {/*
            * Keyed off the real total rather than the tab, because the default
            * tab is Active now: a member with no visits at all would otherwise
@@ -1251,8 +1154,8 @@ export default function BookingsSection({ variant = "page" }: { variant?: "page"
           </div>
           {bookings.length === 0 && (
             <a
-              href="/book?visit=membership"
-              className="inline-flex items-center justify-center mt-4 px-5 py-2.5 rounded-[8px] bg-[#306EEC] text-white font-semibold text-[13px] hover:bg-[#2557C7] transition"
+              href="/book/handyman"
+              className="inline-flex min-h-[max(44px,var(--tap,44px))] items-center justify-center mt-4 px-5 py-2.5 rounded-[10px] bg-[#306EEC] text-white font-semibold text-[13px] hover:bg-[#2557C7] transition"
             >
               Book a visit
             </a>
@@ -1304,10 +1207,11 @@ export default function BookingsSection({ variant = "page" }: { variant?: "page"
       )}
 
       {/* Book new visit footer */}
-      {!loading && !error && bookings.length > 0 && (
+      {/* My Account has Book a visit on the plan card already. */}
+      {!loading && !error && bookings.length > 0 && !inAccount && (
         <div className="mt-5 text-[13px] text-[#6A6D71] text-center">
           Need a new visit?{" "}
-          <a className="text-[#306EEC] font-semibold hover:underline" href="/book?visit=membership">
+          <a className="text-[#306EEC] font-semibold hover:underline" href="/book/handyman">
             Book another visit
           </a>
         </div>

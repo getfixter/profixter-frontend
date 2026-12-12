@@ -42,3 +42,6 @@
 .pc-other a em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-weight: 800; }
 .pc-small { margin-top: 14px; font-size: 14px; }
 .pc-small a { color: var(--ui-accent-ink, #2456c4); font-weight: 600; }
+/* Two plain links side by side (they had inherited block card styling and a stray dot between them). */
+.pc-small { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.pc-small a { display: inline-flex; align-items: center; min-height: var(--tap, 44px); padding: 0; border: 0; background: none; box-shadow: none; }

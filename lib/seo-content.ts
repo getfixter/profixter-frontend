@@ -103,7 +103,7 @@ export const membershipBenefits: MembershipBenefit[] = [
  * The One-Time CTA used to point at a bare /book, which opens Book Fixter -
  * the membership plan picker for a non-member - not the One-Time flow.
  */
-export const FREE_VISIT_CTA: CtaLink = { label: "Book Your Free Visit", href: "/book/free" };
+export const FREE_VISIT_CTA: CtaLink = { label: "Book your free visit", href: "/book/free" };
 export const ONE_TIME_CTA: CtaLink = { label: "Book One-Time Visit", href: "/book?visit=additional" };
 const MEMBERSHIP_CTA: CtaLink = { label: "Become a Member", href: "/membership/plans" };
 

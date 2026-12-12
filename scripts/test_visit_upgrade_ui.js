@@ -25,6 +25,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 /* The public site loads its tag manager and pixels (the ChatGPT Ads SDK too, 2026-11-17); here they are blocked (aborted), never fetched. */
 const TAGS = /^https:\/\/(www\.googletagmanager\.com|connect\.facebook\.net|www\.google-analytics\.com|bzrcdn\.openai\.com)\//;
+/* Customer-facing copy never names a member lead time (owner rule, 2026-12). */
+const LEAD_WORDS = /7 days|seven days|days ahead|days out|days in advance/i;
 const TZ = "America/New_York";
 const ymdNY = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
 const TODAY = ymdNY(new Date());
@@ -102,7 +104,8 @@ function makeServer({ welcome = true } = {}) {
   const state = { calls: [], welcomeAsks: 0, checkoutReply: null, optionsById: new Map(), payment: new Map(), paymentAsks: 0 };
   state.optionsById.set("b1", options("b1"));
   state.optionsById.set("b2", options("b2", { upgradable: false, problem: { code: "VISIT_TOO_SOON", message: "Your visit is less than two hours away, so it can't be upgraded online. Call us at 631-599-1363 and we'll help." } }));
-  state.optionsById.set("b5", options("b5", { blocker: { code: "LEAD_TIME", message: "Membership visits are booked at least 7 days ahead, and your account has already used its one exception for a first visit. A One-Time Visit keeps this time." } }));
+  /* The server's own words (BackEnd utils/freeVisit/conversion.js customerUpgradeOptions): no lead time named to a customer. */
+  state.optionsById.set("b5", options("b5", { blocker: { code: "LEAD_TIME", message: "This time isn't open for a membership visit. A One-Time Visit keeps this time." } }));
   const bookings = [
     visit("b1"),
     visit("b2", { number: "55500202", day: addDays(TODAY, 13) }),
@@ -195,7 +198,8 @@ async function open(browser, { width = 390, height = 844 } = {}, serverOptions =
   return { ctx, page, server, external, errors };
 }
 
-const card = (page, number) => page.locator("#your-visits div.bg-white.border", { hasText: `Visit #${number}` }).first();
+/* One compact card per visit (2026-12 redesign): [data-visit-card=<bookingNumber>]. */
+const card = (page, number) => page.locator(`#your-visits [data-visit-card="${number}"]`).first();
 async function openVisits(page, query = "") {
   await page.goto(`${BASE}/book${query}#your-visits`, { waitUntil: "domcontentloaded" });
   await page.locator("[data-action=upgrade-visit]").first().waitFor({ timeout: 30000 });
@@ -293,6 +297,7 @@ async function smallTargets(page, sel) {
       `${size.name}: a refused membership is off with its reason, One-Time preselected`,
       (await page.locator("[data-upgrade-kind=membership]").isDisabled()) && /A One-Time Visit keeps this time/.test(await page.locator("[data-upgrade-blocker=LEAD_TIME]").innerText()) && (await page.locator("[data-upgrade-kind=one_time]").isChecked())
     );
+    check(`${size.name}: the upgrade sheet never names a member lead time`, !LEAD_WORDS.test(await page.locator("[data-upgrade-sheet]").innerText()));
     await page.keyboard.press("Escape");
 
     /* The guest visit just joined to this account is announced, once. */
@@ -378,6 +383,32 @@ async function smallTargets(page, sel) {
     check("no offer: the checkout says the offer was not shown", sent && sent.body.welcomeOffer === false, JSON.stringify(sent?.body));
     check("no offer: nothing left the network jail", external.every((u) => TAGS.test(u)), external.filter((u) => !TAGS.test(u)).slice(0, 5).join(" "));
     check("no offer: no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+    await ctx.close();
+  }
+
+  /* My Account's own visit list (2026-12 redesign): icon tiles, one segmented filter, no "Book another visit". */
+  for (const size of [{ name: "390", width: 390, height: 844 }, { name: "1440", width: 1440, height: 900 }]) {
+    console.log(`\n--- My Account visits at ${size.name} ---`);
+    const { ctx, page, external, errors } = await open(browser, size);
+    await page.goto(`${BASE}/account`, { waitUntil: "domcontentloaded" });
+    const list = page.locator("[data-acct-visits]");
+    await list.locator("[data-visit-card]").first().waitFor({ timeout: 30000 });
+    await page.waitForTimeout(500);
+    const member = list.locator('[data-visit-card="55500204"]');
+    check(`account ${size.name}: a visit's actions are icon tiles: Edit, Reschedule, Cancel`, (await list.locator('[data-action="edit-visit"]').count()) >= 1 && (await member.locator('[data-action="reschedule-visit"]').count()) === 1 && (await member.locator('[data-action="cancel-visit"]').count()) === 1 && (await member.locator(".vc__act svg").count()) >= 2);
+    const tabs = await list.locator('[role="tablist"] [role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-filter")));
+    check(`account ${size.name}: the filter is one segmented control (All, Active, Completed, Cancelled)`, tabs.join() === "all,active,completed,cancelled", tabs.join());
+    check(`account ${size.name}: Active is selected first`, (await list.locator('[data-filter="active"][aria-selected="true"]').count()) === 1);
+    await list.locator('[data-filter="cancelled"]').click();
+    await page.waitForTimeout(300);
+    check(`account ${size.name}: Cancelled shows no visits (none are cancelled)`, (await list.locator('[data-filter="cancelled"][aria-selected="true"]').count()) === 1 && (await list.locator("[data-visit-card]").count()) === 0);
+    await list.locator('[data-filter="all"]').click();
+    check(`account ${size.name}: no "Book another visit" link inside My Account`, (await list.getByText("Book another visit").count()) === 0);
+    check(`account ${size.name}: no member lead-time wording on My Account`, !LEAD_WORDS.test(await page.locator("body").innerText()));
+    check(`account ${size.name}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page.screenshot({ path: path.join(SHOTS, `account-${size.name}.png`) });
+    check(`account ${size.name}: nothing left the network jail`, external.every((u) => TAGS.test(u)), external.filter((u) => !TAGS.test(u)).slice(0, 5).join(" "));
+    check(`account ${size.name}: no page errors`, errors.length === 0, errors.slice(0, 3).join(" | "));
     await ctx.close();
   }
 

@@ -1,5 +1,19 @@
 import type { NextConfig } from "next";
 
+/*
+ * A LOCAL preview build talks to a plain-http API (localhost or a tailnet
+ * host) that serves the seeded photos itself. Allow exactly that host, and
+ * only for an http API: production's https API adds nothing here.
+ */
+const previewImageHost = (() => {
+  try {
+    const u = new URL(process.env.NEXT_PUBLIC_API_URL || "");
+    return u.protocol === "http:" ? [{ protocol: "http" as const, hostname: u.hostname, port: u.port }] : [];
+  } catch {
+    return [];
+  }
+})();
+
 const nextConfig: NextConfig = {
   // Lets a local side-by-side build use its own output folder; unset everywhere else.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
@@ -12,12 +26,15 @@ const nextConfig: NextConfig = {
     root: process.env.TURBOPACK_ROOT || __dirname,
   },
   images: {
+    // Only a local http preview build (see previewImageHost): its photo host is on a private network.
+    ...(previewImageHost.length ? { dangerouslyAllowLocalIP: true } : {}),
     remotePatterns: [
       { protocol: "https", hostname: "**.s3.amazonaws.com" },
       { protocol: "https", hostname: "**.s3.*.amazonaws.com" },
       { protocol: "https", hostname: "**.cloudfront.net" },
       { protocol: "https", hostname: "www.profixter.com" },
       { protocol: "https", hostname: "profixter.com" },
+      ...previewImageHost,
     ],
   },
   /*

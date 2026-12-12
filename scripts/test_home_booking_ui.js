@@ -1,53 +1,70 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- a plain Node script, like its neighbours */
 /*
- * The homepage booking panel (2026-11-03), in the browser against a mocked API.
+ * The homepage booker and the steps it hands over to (mobile redesign,
+ * 2026-12), in the browser against a mocked API.
  *
  *   node scripts/test_home_booking_ui.js [baseUrl] [screenshotDir]
  *
- * The mock answers as test_cx4_ui.js's does (BackEnd routes/freeVisitRequests.js,
- * requests.js, bookings.js, stripe.js). Nothing real is booked, charged or sent.
+ * The mock answers as BackEnd routes/calendar.js, bookings.js and stripe.js
+ * do. Nothing real is booked, charged or sent. NETWORK JAIL: every request
+ * to a host other than localhost / 127.0.0.1 is aborted and fails the run.
  *
- * - Phones (360, 390, 430): headline, the Free Visit | Book a Handyman switch
- *   and the real Free Visit form - day strip, times, Request - in the first
- *   screen; one h1; every control at least 44px; no sideways scroll.
- * - Tabs: tap, arrow keys and a sideways swipe switch; typing survives
- *   switching both ways; a swipe on the day strip, the job shortcuts or a field,
- *   or a vertical drag, never switches; Book a Handyman loads only once chosen.
- * - Free Visit on the homepage: taken times greyed, struck through and
- *   disabled; the confirmation sheet covers the whole screen; Call Us, Request a
- *   Callback; Confirm submits once as a guest (formVersion cx4) and the
- *   confirmation shows in the panel; "I Need a Handyman Instead" opens the
- *   other tab on the same details, staying on the homepage.
- * - Book a Handyman on the homepage: describe -> calendar (taken time
- *   disabled) -> Continue holds the time -> sign in / create account go to
- *   /signin|/signup?next=/book/handyman with the draft saved; signed in, the
- *   One-Time Visit and membership checkouts carry returnTo "handyman".
+ * - Phones (360, 390, 430): headline, the calendar (days and times), the job
+ *   field and "Continue booking" in the first screen; one h1; every control
+ *   at least 44px; no sideways scroll; no Free Visit tab, no step header.
+ * - The calendar: taken times visible, struck through, disabled; job
+ *   shortcuts add text without erasing; Continue with no job explains why;
+ *   nothing is held before Continue.
+ * - Continue booking (signed out): holds the time, opens /book/handyman at
+ *   "Step 2 of 5" (where) with the time, job and draft kept; the header's back
+ *   chevron (no underlined Back links); no footer; the account step offers
+ *   Create account and Sign in, both with next=/book/handyman.
+ * - Signed in: the saved home is used, straight to Choose your service; the
+ *   One-Time Visit and membership checkouts carry returnTo "handyman"; a member
+ *   sees "Member visit · Included" and never a lead time.
  * - /book/free and /book/handyman still render as standalone pages.
- * - Tablet and desktop: the panel fits, no sideways scroll.
- * - The floating Call button (every customer page): bottom-left, a 44px
- *   target around a small dot, tel: the business line, clear of the chat
- *   button; hidden while typing and on staff pages.
+ * - Tablet and desktop: the booker fits, no sideways scroll.
+ * - The floating Call button (customer pages): bottom-left, a 44px target,
+ *   tel: the business line, clear of the chat button; hidden while typing,
+ *   on the booking steps (/book/handyman) and on staff pages.
+ *
+ * Retired with the homepage tabs (2026-11-30 membership homepage, then the
+ * 2026-12 redesign): the Free Visit | Book a Handyman switch, its swipes and
+ * arrow keys, the Free Visit form and confirmation sheet on the homepage, and
+ * "I Need a Handyman Instead" in place. The Free Visit form itself is covered
+ * on /book/free by test_cx4_ui.js.
  */
 const { chromium } = require("playwright");
 const fs = require("fs");
 
-const BASE = process.argv[2] || "http://localhost:3000";
+const BASE = (process.argv[2] || "http://localhost:3000").replace(/\/$/, "");
 const SHOTS = process.argv[3] || "";
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const SCHEDULE = ["08:00", "10:00", "13:00", "15:30"];
+/* Customer-facing copy never names a member lead time (owner rule, 2026-12). */
+const LEAD_WORDS = /7 days|seven days|days ahead|days out|days in advance/i;
 
 const results = [];
 function check(name, pass, detail = "") {
   results.push(!!pass);
-  console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail ? "  :: " + detail : ""}`);
+  console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail && !pass ? "  :: " + detail : ""}`);
 }
 
 const ADDRESS = { _id: "a1", label: "Primary", line1: "12 Elm St", city: "Farmingdale", state: "NY", zip: "11735", hasActiveSubscription: false, plan: null };
-const customer = () => ({ _id: "u1", userId: "40000001", name: "Dana Lopez", email: "dana@mailbox.org", phone: "+15165550123", role: "customer", permissions: [], addresses: [ADDRESS] });
+const customer = (over = {}) => ({ _id: "u1", userId: "40000001", name: "Dana Lopez", email: "dana@mailbox.org", phone: "+15165550123", phoneVerified: true, role: "customer", permissions: [], addresses: [ADDRESS], ...over });
 function ymd(offset) {
   const [y, m, d] = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }).split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + offset, 12)).toISOString().slice(0, 10);
 }
+
+/*
+ * Every request that is not the local site is aborted. The hosts below are
+ * explicitly stubbed (aborted on purpose: maps, tag managers, pixels); any
+ * other outside host is recorded and fails the run.
+ */
+const STUBBED = /(^|\.)(googleapis\.com|gstatic\.com|googletagmanager\.com|google-analytics\.com|clarity\.ms|facebook\.net|facebook\.com|openai\.com|doubleclick\.net)$/;
+const outside = new Set();
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//;
 
 async function open(browser, { width, height, me = null }) {
   const mobile = width < 700;
@@ -58,10 +75,8 @@ async function open(browser, { width, height, me = null }) {
       localStorage.setItem("profixter_promotion_popup_dismissed_date", new Date().toISOString().slice(0, 10));
     } catch {}
   }, Boolean(me));
-  const state = { me, freeVisits: [], callbacks: [], oneTime: [], memberships: [], holds: [], configAsks: 0, unexpected: [] };
-  // Never the agency GTM / real Clarity / Meta from a test run (2026-11-17).
-  await ctx.route(/googletagmanager\.com|clarity\.ms|connect\.facebook\.net|facebook\.com\/tr|google-analytics\.com/, (r) => r.abort());
-  await ctx.route(/maps\.googleapis\.com|places\.googleapis\.com/, (r) => r.abort());
+  const state = { me, oneTime: [], memberships: [], firstVisitDrafts: [], bookings: [], holds: [], configAsks: 0, unexpected: [] };
+  // The stand-in for Stripe's page (never a real host: the mock hands this URL out).
   await ctx.route("https://checkout.stripe.test/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<h1>Stripe test checkout</h1>" }));
   await ctx.route(/\/api\//, async (route) => {
     const req = route.request();
@@ -79,31 +94,23 @@ async function open(browser, { width, height, me = null }) {
     if (p === "/api/auth/me") return state.me ? json(state.me) : json({ message: "No token" }, 401);
     if (p === "/api/calendar/month") {
       const month = u.searchParams.get("month");
+      const lead = u.searchParams.get("visit") === "membership" ? 7 : 2;
       const days = [];
       for (let i = 0; i < 60; i++) {
         const d = ymd(i);
         if (!d.startsWith(month)) continue;
-        const open = i >= 2;
+        const open = i >= lead;
         days.push({ date: d, open: true, available: open, slotCount: open ? 3 : 0, slots: open ? ["08:00", "10:00", "13:00"] : [], candidateSlots: SCHEDULE.map((time) => ({ time, available: open && time !== "15:30" })), taken: {} });
       }
       return json({ month, engine: "reservation", visitDurationMinutes: 90, days });
     }
     if (p === "/api/calendar/slots") {
       const date = u.searchParams.get("date");
-      return json({ date, available: true, slots: ["08:00", "10:00", "13:00"], candidateSlots: SCHEDULE.map((time) => ({ time, available: time !== "15:30" })), taken: {}, capacityPerSlot: 2 });
+      const open = !(u.searchParams.get("visit") === "membership" && date < ymd(7));
+      return json({ date, available: open, slots: open ? ["08:00", "10:00", "13:00"] : [], candidateSlots: SCHEDULE.map((time) => ({ time, available: open && time !== "15:30" })), taken: {}, capacityPerSlot: 2 });
     }
     if (p === "/api/stripe/checkout/welcome-offer") return json({ eligible: false, serverNow: new Date().toISOString(), percentOff: 20 });
     if (p === "/api/service-area/check") return json({ serviceable: true });
-    if (p === "/api/free-visit-requests" && m === "POST") {
-      const t = text();
-      state.freeVisits.push({ formVersion: field(t, "formVersion"), name: field(t, "name"), line1: field(t, "line1"), date: field(t, "requestedDate"), time: field(t, "requestedTime"), sourcePage: field(t, "sourcePage") });
-      await new Promise((r) => setTimeout(r, 300));
-      return json({ success: true }, 201);
-    }
-    if (p === "/api/requests/callback" && m === "POST") {
-      state.callbacks.push(JSON.parse(req.postData() || "{}"));
-      return json({ success: true }, 201);
-    }
     if (p === "/api/bookings/hold/release" && m === "POST") return json({ released: true });
     if (p === "/api/bookings/hold" && m === "POST") {
       const body = JSON.parse(req.postData() || "{}");
@@ -114,18 +121,34 @@ async function open(browser, { width, height, me = null }) {
       state.configAsks += 1;
       return json({ enabled: true, priceCents: 9900, currency: "usd", durationMinutes: 90, holdMinutes: 30 });
     }
+    if (p === "/api/bookings/full-day/config") return json({ enabled: true, priceCents: 49900, currency: "usd", approximateHours: 8, holdMinutes: 30 });
+    if (p.startsWith("/api/bookings/full-day/eligibility")) return json({ includedAvailable: false, includedUsed: false });
     if (p === "/api/bookings/one-time/checkout" && m === "POST") {
       const t = text();
       state.oneTime.push({ addressId: field(t, "addressId"), returnTo: field(t, "returnTo"), clientRequestId: field(t, "clientRequestId"), requestedTime: field(t, "requestedTime"), holdToken: field(t, "holdToken") });
       return json({ url: "https://checkout.stripe.test/cs_one", bookingId: "b-held-1", entitlementId: "e1", holdExpiresAt: new Date(Date.now() + 1800000).toISOString() });
     }
+    if (p === "/api/bookings/first-visit-draft" && m === "POST") {
+      state.firstVisitDrafts.push({ addressId: field(text(), "addressId") });
+      return json({ draftId: "fvd1" });
+    }
     if (p === "/api/stripe/checkout/create-checkout-session" && m === "POST") {
       state.memberships.push(JSON.parse(req.postData() || "{}"));
       return json({ url: "https://checkout.stripe.test/cs_member", sessionId: "cs_member" });
     }
+    if (p === "/api/bookings" && m === "POST") {
+      state.bookings.push({ addressId: field(text(), "addressId") });
+      return json({ message: "Booking created", booking: { bookingNumber: "12345678", status: "Pending" } });
+    }
     if (p.startsWith("/api/recent-work")) return json({ photos: [], page: 1, limit: 24, total: 0, hasMore: false });
-    if (m !== "GET") state.unexpected.push(`${m} ${p}`);
+    if (m !== "GET" && !/\/api\/(track|funnel|events)/.test(p)) state.unexpected.push(`${m} ${p}`);
     return json([]);
+  });
+  // Last registered wins in Playwright: this guard runs first and lets only the local site (and the routes above) through.
+  await ctx.route((url) => !LOCAL.test(url.toString()) && !url.toString().startsWith("https://checkout.stripe.test/") && !/\/api\//.test(new URL(url.toString()).pathname), (r) => {
+    const host = new URL(r.request().url()).host;
+    if (!STUBBED.test(host)) outside.add(host);
+    return r.abort();
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -137,321 +160,216 @@ const shot = async (page, name) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
 };
 const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
-const tabOf = (page) => page.getAttribute("[data-home-booking]", "data-tab");
-async function fillAddress(scope, { line1, city, zip }) {
-  await scope.locator("input[placeholder='Street address']").first().fill(line1);
-  await scope.locator("input[placeholder='City']").first().fill(city);
-  await scope.locator("input[placeholder='ZIP']").first().fill(zip);
-  await scope.locator("input[placeholder='ZIP']").first().blur();
+const draftOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("pf_handyman_draft") || "{}"));
+const stepOf = (page) => page.locator("[data-handyman-booker]").first().getAttribute("data-step");
+async function waitStep(page, n) {
+  await page.waitForFunction((want) => document.querySelector("[data-handyman-booker]")?.getAttribute("data-step") === String(want), n, { timeout: 15000 });
 }
-/* A real touch drag, through Chrome's input pipeline (so native scrolling happens too). */
-async function swipe(page, from, to, steps = 8) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from.x, y: from.y }] });
-  for (let i = 1; i <= steps; i++) {
-    const x = from.x + ((to.x - from.x) * i) / steps;
-    const y = from.y + ((to.y - from.y) * i) / steps;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
-    await page.waitForTimeout(16);
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-  await page.waitForTimeout(350);
-}
-/* A tap through the same touch channel as swipe(). */
-async function touchTap(page, selector) {
-  const box = await page.locator(selector).first().boundingBox().catch(() => null);
-  if (!box) return;
-  const cdp = await page.context().newCDPSession(page);
-  const pt = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [pt] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-  await page.waitForTimeout(60);
-}
-async function centerOf(page, selector) {
-  const box = await page.locator(selector).first().boundingBox();
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
-}
-/* The homepage as it opens: Book a Handyman, the default tab (owner, 2026-11-20). */
 async function readyHome(page) {
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-  await page.locator("[data-home-booking]").waitFor({ timeout: 20000 });
-  await page.locator("[data-home-booking] [data-handyman-booker]").waitFor({ timeout: 15000 });
-  await page.waitForTimeout(500);
+  await page.locator("[data-home-booker] [data-handyman-booker]").waitFor({ timeout: 20000 });
+  await page.locator("[data-home-booker] .bk-time[aria-pressed=true]").waitFor({ timeout: 15000 });
+  await page.waitForTimeout(400);
 }
-/* ...then Free Visit chosen, its form ready (most of this suite is about that form). */
-async function ready(page) {
-  await readyHome(page);
-  await page.locator("[data-home-tab='free']").click();
-  await page.locator("[data-home-booking] [data-free-visit-form] .bk-day[aria-pressed=true]").waitFor({ timeout: 15000 });
-  await page.waitForTimeout(500);
+async function fillAddress(page, { line1, city, zip }) {
+  /*
+   * The address lookup (Google Places) is aborted here, so the field falls back to
+   * typed street / city / ZIP once it tries to load (first focus), or on
+   * "Can't find your address?".
+   */
+  const street = page.locator('input[aria-label="Street address"]');
+  if (!(await street.count())) {
+    await page.locator("#pf-address").click().catch(() => {});
+    await street.waitFor({ timeout: 5000 }).catch(() => {});
+  }
+  if (!(await street.count())) {
+    await page.locator("#pf-address").fill(line1);
+    await page.locator("[data-auth-fallback]").click();
+  }
+  await street.waitFor({ timeout: 10000 });
+  // The switch to typed fields copies what was in the search box once: let it settle, then type (and re-type if it raced).
+  await street.page().waitForTimeout(300);
+  await street.fill(line1);
+  if ((await street.inputValue()) !== line1) await street.fill(line1);
+  await page.locator('input[aria-label="City"]').fill(city);
+  await page.locator('input[aria-label="ZIP code"]').fill(zip);
+  await page.locator('input[aria-label="ZIP code"]').blur();
 }
 
 (async () => {
   const browser = await chromium.launch();
 
-  /* ================== Opens on Book a Handyman (owner, 2026-11-20) ================== */
-  for (const [w, h] of [[360, 740], [390, 844], [1280, 900]]) {
-    const { ctx, page, state, errors } = await open(browser, { width: w, height: h });
-    await readyHome(page);
-    const order = await page.locator("[data-home-tab]").evaluateAll((els) => els.map((e) => ({ key: e.getAttribute("data-home-tab"), left: e.getBoundingClientRect().left })));
-    check(`${w}: Book a Handyman on the left, Free Visit on the right`, order.length === 2 && order[0].key === "handyman" && order[1].key === "free" && order[0].left < order[1].left, JSON.stringify(order));
-    check(`${w}: Book a Handyman selected on first load, its panel showing`, (await tabOf(page)) === "handyman" && (await page.getAttribute("[data-home-tab='handyman']", "aria-selected")) === "true" && (await page.locator("[data-home-booking] [data-handyman-booker]").isVisible()));
-    check(`${w}: Free Visit not loaded until chosen`, (await page.locator("[data-home-booking] [data-free-visit-form]").count()) === 0);
-    check(`${w}: Book a Handyman loaded once`, state.configAsks === 1, String(state.configAsks));
-    await page.locator("[data-home-tab='free']").click();
-    await page.locator("[data-home-booking] [data-free-visit-form]").waitFor({ timeout: 10000 });
-    check(`${w}: tap Free Visit: its form opens in place`, (await tabOf(page)) === "free" && !(await page.locator("[data-home-booking] [data-handyman-booker]").isVisible()));
-    await page.locator("[data-home-tab='handyman']").click();
-    await page.waitForTimeout(300);
-    check(`${w}: and back to Book a Handyman`, (await tabOf(page)) === "handyman" && (await page.locator("[data-home-booking] [data-handyman-booker]").isVisible()));
-    check(`${w}: no page errors`, errors.length === 0, errors.join(" | "));
-    await shot(page, `home-default-${w}`);
-    await ctx.close();
-  }
-
-  /* ============================== Free Visit's first screen ============================== */
+  /* ============================== The first screen on a phone ============================== */
   for (const [w, h] of [[360, 740], [390, 844], [430, 932]]) {
     const { ctx, page, state, errors } = await open(browser, { width: w, height: h });
-    await ready(page);
+    await readyHome(page);
     const m = await page.evaluate(() => {
       const box = (s) => {
         const e = document.querySelector(s);
         return e ? e.getBoundingClientRect() : null;
       };
-      const panel = document.querySelector("[data-home-booking]");
-      const controls = [...panel.querySelectorAll("input:not([type=file]):not([type=hidden]), button")].filter((e) => e.offsetParent);
+      const panel = document.querySelector("[data-home-booker]");
+      // Inline text links (.bk-link, e.g. "More days") are measured on their own below.
+      const controls = [...panel.querySelectorAll("button:not(.bk-link), textarea")].filter((e) => e.offsetParent && !e.closest(".bk-day--ghost"));
       const inView = (r) => r && r.top >= 0 && r.bottom <= innerHeight + 0.5;
       return {
         vh: innerHeight,
-        title: inView(box("#hm-title")),
-        tabs: inView(box(".hb-tabs")),
-        days: inView(box("[data-home-booking] [data-free-visit-form] .bk-days")),
-        times: inView(box("[data-home-booking] [data-free-visit-form] .bk-times")),
-        submit: box("[data-action='review-free-visit']")?.bottom,
-        photoAfter: box(".hm-hero__media").top >= box("[data-home-booking]").bottom,
+        title: inView(box("#mh-title")),
+        days: inView(box("[data-home-booker] .bk-days")),
+        times: box("[data-home-booker] .bk-times")?.top < innerHeight,
+        bar: inView(box("[data-home-booker] [data-action='continue-booking']")),
         h1: document.querySelectorAll("h1").length,
         smallest: Math.min(...controls.map((e) => e.getBoundingClientRect().height)),
+        smallestWhat: controls.map((e) => [e.getBoundingClientRect().height, (e.textContent || e.className).trim().slice(0, 20)]).sort((a, b) => a[0] - b[0])[0],
       };
     });
-    check(`${w}: headline, switch, days and times in the first screen`, m.title && m.tabs && m.days && m.times, JSON.stringify(m));
-    check(`${w}: the Request button in the first screen`, m.submit <= m.vh, `${Math.round(m.submit)} of ${m.vh}`);
-    check(`${w}: the photo comes after the panel`, m.photoAfter);
-    check(`${w}: Free Visit, once chosen, opens its real form`, (await tabOf(page)) === "free" && (await page.getAttribute("[data-home-tab='free']", "aria-selected")) === "true");
-    check(`${w}: one h1 on the page (the forms bring none)`, m.h1 === 1, `h1=${m.h1}`);
-    check(`${w}: every control in the panel at least 44px tall`, m.smallest >= 43.5, `smallest ${m.smallest.toFixed(1)}`);
+    const h1 = (await page.locator("h1").first().innerText()).trim();
+    check(`${w}: the headline says online booking 24/7`, /Book a handyman online,?\s*24\/7/i.test(h1), h1);
+    check(`${w}: headline, days and times in the first screen`, m.title && m.days && m.times, JSON.stringify(m));
+    check(`${w}: Continue booking is on screen (thumb-reach bar)`, m.bar && /Continue booking/.test(await page.locator("[data-home-booker] [data-action='continue-booking']").innerText()));
+    check(`${w}: one h1 on the page (the embedded booker brings none)`, m.h1 === 1, `h1=${m.h1}`);
+    check(`${w}: every control in the booker at least 44px tall`, m.smallest >= 43.5, JSON.stringify(m.smallestWhat));
     check(`${w}: no sideways scroll`, await noSideScroll(page));
-    check(`${w}: Book a Handyman stays loaded behind it (what was typed is kept)`, (await page.locator("[data-handyman-booker]").count()) === 1);
+    check(`${w}: no Free Visit tab or link on the homepage`, (await page.locator("[data-home-tab]").count()) === 0 && (await page.locator('main a[href^="/book/free"]').count()) === 0);
+    check(`${w}: the embedded booker has no step header or back button`, (await page.locator("[data-home-booker] .bk-eyebrow").count()) === 0 && (await page.locator("[data-home-booker] [data-action='back']").count()) === 0);
+    check(`${w}: the booker loaded once`, state.configAsks === 1, String(state.configAsks));
+    check(`${w}: nothing is held on arrival`, state.holds.length === 0);
+    check(`${w}: no member lead-time wording on the homepage`, !LEAD_WORDS.test(await page.locator("body").innerText()));
     check(`${w}: no page errors`, errors.length === 0, errors.join(" | "));
     await shot(page, `home-${w}`);
     await ctx.close();
   }
 
-  /* ========================= Tabs, swipes, persistence ======================= */
+  /* ============================== The calendar and the job ============================== */
   {
     const { ctx, page, state, errors } = await open(browser, { width: 390, height: 844 });
-    await ready(page);
-    const fv = page.locator("[data-home-booking] [data-free-visit-form]");
-    await fv.locator("input[name=name]").fill("Lee Walker");
-    await fv.locator("input[name=phone]").fill("516-555-0188");
-    await page.locator("[data-home-tab='handyman']").tap();
-    await page.locator("[data-handyman-booker]").waitFor({ timeout: 10000 });
-    check("tap: Book a Handyman opens in place", (await tabOf(page)) === "handyman" && page.url().replace(/\/$/, "") === BASE.replace(/\/$/, "") && !(await fv.isVisible()));
-    check("Book a Handyman loaded once (not again on switching)", state.configAsks === 1);
-    await page.locator("[data-shortcut='Fix door']").tap();
-    await page.locator("#bk-task").fill("Fix a door that sticks, and hang two shelves");
-    await page.locator("[data-home-tab='free']").tap();
-    check("tap back: Free Visit kept the name and phone", (await fv.locator("input[name=name]").inputValue()) === "Lee Walker" && (await fv.locator("input[name=phone]").inputValue()) === "516-555-0188");
-    await shot(page, "tabs-free-kept");
-
-    // A swipe in the panel's open space (the tab strip) switches tabs.
-    const tabs = await centerOf(page, ".hb-tabs");
-    // Book a Handyman is on the left now: a swipe to the right reveals it.
-    await swipe(page, { x: tabs.box.x + tabs.box.width * 0.15, y: tabs.y }, { x: tabs.box.x + tabs.box.width * 0.85, y: tabs.y + 6 });
-    check("swipe right: Book a Handyman", (await tabOf(page)) === "handyman");
-    check("swipe: the job description survived", (await page.locator("#bk-task").inputValue()) === "Fix a door that sticks, and hang two shelves");
-    // A sideways drag on the job shortcuts scrolls them, never the tabs.
-    const chips = await centerOf(page, ".bk-chips");
-    await swipe(page, { x: chips.box.x + chips.box.width * 0.8, y: chips.y }, { x: chips.box.x + chips.box.width * 0.1, y: chips.y });
-    check("swipe on the job shortcuts does not switch tabs", (await tabOf(page)) === "handyman");
-    await swipe(page, { x: tabs.box.x + tabs.box.width * 0.85, y: tabs.y }, { x: tabs.box.x + tabs.box.width * 0.15, y: tabs.y });
-    check("swipe left: back to Free Visit", (await tabOf(page)) === "free");
-
-    // The day strip scrolls under a sideways drag, and the tab stays.
-    const strip = await centerOf(page, "[data-home-booking] [data-free-visit-form] .bk-days");
-    const before = await page.locator("[data-home-booking] [data-free-visit-form] .bk-days").evaluate((e) => e.scrollLeft);
-    await swipe(page, { x: strip.box.x + strip.box.width * 0.85, y: strip.y }, { x: strip.box.x + strip.box.width * 0.1, y: strip.y }, 12);
-    const after = await page.locator("[data-home-booking] [data-free-visit-form] .bk-days").evaluate((e) => e.scrollLeft);
-    check("swipe on the day strip scrolls the days, not the tabs", (await tabOf(page)) === "free" && after > before, `scrollLeft ${before} -> ${after}`);
-    // A drag that starts in a field never switches.
-    const nameBox = await centerOf(page, "[data-home-booking] input[name=email]");
-    await swipe(page, { x: nameBox.box.x + nameBox.box.width * 0.9, y: nameBox.y }, { x: nameBox.box.x + 10, y: nameBox.y });
-    check("swipe starting in a text field does not switch tabs", (await tabOf(page)) === "free");
-    // A mostly vertical drag scrolls the page and leaves the tab alone.
-    await swipe(page, { x: tabs.box.x + tabs.box.width * 0.7, y: tabs.y + 300 }, { x: tabs.box.x + tabs.box.width * 0.45, y: tabs.y - 40 });
-    check("vertical drag does not switch tabs", (await tabOf(page)) === "free");
-    await page.evaluate(() => window.scrollTo(0, 0));
-
-    // Keyboard: arrows move between tabs.
-    await page.locator("[data-home-tab='free']").focus();
-    await page.keyboard.press("ArrowLeft");
-    check("ArrowLeft selects Book a Handyman (on the left) and moves focus", (await tabOf(page)) === "handyman" && (await page.evaluate(() => document.activeElement?.getAttribute("data-home-tab"))) === "handyman");
-    await page.keyboard.press("ArrowRight");
-    check("ArrowRight returns to Free Visit", (await tabOf(page)) === "free");
-    check("tablist semantics", (await page.locator("[role=tablist] [role=tab]").count()) === 2 && (await page.getAttribute("#hb-tab-free", "aria-controls")) === "hb-pane-free");
-
-    // Keyboard Next inside the embedded form still moves name -> phone without submitting.
-    await fv.locator("input[name=name]").focus();
-    await page.keyboard.press("Enter");
-    check("keyboard Next: name -> phone, nothing submitted", (await page.evaluate(() => document.activeElement?.getAttribute("name"))) === "phone" && (await fv.locator(".bk-error").count()) === 0);
-    check("tabs: nothing was sent", state.freeVisits.length === 0 && state.holds.length === 0 && state.unexpected.length === 0, state.unexpected.join(","));
-    check("tabs: no page errors", errors.length === 0, errors.join(" | "));
+    await readyHome(page);
+    const booker = page.locator("[data-home-booker]");
+    check("the earliest open day and its earliest time are chosen for them", (await booker.locator(`.bk-day[data-day='${ymd(2)}'][aria-pressed=true]`).count()) === 1 && (await booker.locator(".bk-time[data-time='08:00'][aria-pressed=true]").count()) === 1);
+    const taken = booker.locator(".bk-time[data-time='15:30']");
+    check("a taken time is shown, struck through and disabled", (await taken.isDisabled()) && (await taken.getAttribute("data-available")) === "0" && (await taken.getAttribute("aria-label")) === "3:30 PM, unavailable" && /line-through/.test(await taken.evaluate((e) => getComputedStyle(e).textDecorationLine)));
+    await booker.locator("[data-action='continue-booking']").click();
+    await page.waitForTimeout(500);
+    const invalid = await page.evaluate(() => ({ focused: document.activeElement?.id || "", msg: document.querySelector('[data-error-for="task"]')?.textContent || "" }));
+    check("Continue with no job: the job field is focused, with the reason", invalid.focused === "bk-task" && /at least 3 words/.test(invalid.msg), JSON.stringify(invalid));
+    check("nothing held while the job is missing", state.holds.length === 0);
+    const task = page.locator("#bk-task");
+    await booker.locator("[data-shortcut='Replace faucet']").click();
+    check("a shortcut writes a useful description", (await task.inputValue()) === "Replace an existing faucet.");
+    await booker.locator("[data-shortcut='Replace faucet']").click();
+    check("tapping it again does not duplicate it", (await task.inputValue()) === "Replace an existing faucet." && (await booker.locator("[data-shortcut='Replace faucet'][aria-pressed=true]").count()) === 1);
+    await task.fill("The kitchen one drips at night");
+    await booker.locator("[data-shortcut='Fix door']").click();
+    check("typed text survives, a shortcut adds its own line", (await task.inputValue()) === "The kitchen one drips at night\nFix a door that sticks or won't latch.", JSON.stringify(await task.inputValue()));
+    check("calendar: no page errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
 
-  /* ======================= Free Visit, booked on the homepage ======================= */
+  /* ===================== Continue booking, signed out ===================== */
   {
     const { ctx, page, state, errors } = await open(browser, { width: 390, height: 844 });
-    await ready(page);
-    const fv = page.locator("[data-home-booking] [data-free-visit-form]");
-    await fv.locator("input[name=name]").fill("Dana Lopez");
-    await fv.locator("input[name=phone]").fill("(516) 555-0123");
-    await fv.locator("input[name=email]").fill("dana@mailbox.org");
-    await fillAddress(fv, { line1: "12 Elm St", city: "Farmingdale", zip: "11735" });
-    const taken = fv.locator("[data-time='15:30']");
-    check("Free Visit: a taken time is shown, struck through and disabled", (await taken.isDisabled()) && /line-through/.test(await taken.evaluate((e) => getComputedStyle(e).textDecorationLine)) && (await taken.getAttribute("aria-label")) === "3:30 PM, unavailable");
-    await fv.locator("[data-time='10:00']").tap();
-    check("Free Visit: note and photos folded away", (await fv.locator("textarea[name=note]").count()) === 0 && (await fv.locator("[data-action='add-details']").count()) === 1);
-    await page.locator("[data-action='review-free-visit']").tap();
-    const sheet = page.locator("[data-free-visit-sheet]");
-    await sheet.waitFor({ timeout: 5000 });
-    await page.waitForTimeout(450);
-    const cover = await page.evaluate(() => {
-      const r = document.querySelector(".bk-sheet-backdrop").getBoundingClientRect();
-      return { top: r.top, left: r.left, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight };
-    });
-    check("the confirmation sheet covers the whole screen (not trapped in the panel)", Math.abs(cover.top) < 1 && Math.abs(cover.left) < 1 && cover.w >= cover.vw - 1 && cover.h >= cover.vh - 1, JSON.stringify(cover));
-    const onTop = await page.evaluate(() => {
-      const sheet = document.querySelector("[data-free-visit-sheet]");
-      return [[0.5, 0.15], [0.5, 0.5], [0.5, 0.92]].every(([fx, fy]) => {
-        const hit = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
-        return hit && (hit.closest(".bk-sheet-backdrop") || sheet.contains(hit));
-      });
-    });
-    check("the sheet is on top of everything (nothing on the page paints over it)", onTop);
-    check("sheet: labor not included, Call Us dials", /Repairs and labor\s+aren.t included/i.test(await sheet.innerText()) && (await sheet.locator("[data-action='call-us']").getAttribute("href")) === "tel:+16315991363");
-    await shot(page, "free-sheet");
-    await sheet.locator("[data-action='request-callback']").tap();
-    await sheet.locator("[data-callback-sent]").waitFor({ timeout: 5000 });
-    check("Request a Callback: one lead with what was typed", state.callbacks.length === 1 && state.callbacks[0].phone === "5165550123" && state.callbacks[0].sourcePage === "/");
-    // A swipe on the open sheet is the sheet's, not the tabs'; a tap after it still works.
-    await swipe(page, { x: 330, y: cover.vh - 120 }, { x: 40, y: cover.vh - 116 });
-    check("swipe on the sheet does not switch tabs", (await tabOf(page)) === "free" && (await sheet.isVisible()));
-    await touchTap(page, "[data-action='confirm-free-visit']");
-    await touchTap(page, "[data-action='confirm-free-visit']");
-    await page.locator("[data-home-booking] [data-free-visit-done]").waitFor({ timeout: 8000 });
-    const sent = state.freeVisits[0] || {};
-    check("Confirm: submitted once (double tap) as a guest, formVersion cx4, from the homepage", state.freeVisits.length === 1 && sent.formVersion === "cx4" && sent.line1 === "12 Elm St" && sent.time === "10:00" && sent.sourcePage === "/", JSON.stringify(sent));
-    const done = page.locator("[data-home-booking] [data-free-visit-done]");
-    check("the confirmation shows in the panel, as an h2, pending", (await done.locator("h2").count()) === 1 && /reserved/.test(await done.innerText()) && (await page.locator("h1").count()) === 1);
-    check("Free Visit: no page errors", errors.length === 0, errors.join(" | "));
-    await shot(page, "free-done");
-    await ctx.close();
-  }
-
-  /* ===================== I Need a Handyman Instead, in place ===================== */
-  {
-    const { ctx, page, state } = await open(browser, { width: 390, height: 844 });
-    await ready(page);
-    const fv = page.locator("[data-home-booking] [data-free-visit-form]");
-    await fv.locator("input[name=name]").fill("Sam Reyes");
-    await fv.locator("input[name=phone]").fill("516-555-0177");
-    await fv.locator("input[name=email]").fill("sam@mailbox.org");
-    await fillAddress(fv, { line1: "8 Oak Ct", city: "Farmingdale", zip: "11735" });
-    await fv.locator("[data-action='add-details']").tap();
-    await fv.locator("textarea[name=note]").fill("Replace a light fixture in the hall");
-    await page.locator("[data-action='review-free-visit']").tap();
-    await page.locator("[data-action='need-handyman']").tap();
-    await page.locator("[data-home-booking] [data-handyman-booker]").waitFor({ timeout: 10000 });
-    await page.waitForTimeout(800);
-    const booker = page.locator("[data-home-booking] [data-handyman-booker]");
-    check("Need a Handyman: the other tab opens on the homepage", (await tabOf(page)) === "handyman" && new URL(page.url()).pathname === "/" && (await page.locator("[data-free-visit-sheet]").count()) === 0);
-    check("Need a Handyman: the details came with them", /details came with you/i.test(await booker.innerText()) && state.freeVisits.length === 0);
-    // 2026-11-17: no account wall - the job, address, time and contact came along, so it opens on how to book (a guest can pay).
-    check("Need a Handyman: the reviewed time is held, ready to book as a guest", (await booker.getAttribute("data-step")) === "4" && state.holds.length === 1 && (await booker.locator("[data-option='one_time'][aria-pressed=true]").count()) === 1, `step ${await booker.getAttribute("data-step")}, holds ${state.holds.length}`);
-    await shot(page, "need-handyman");
-    await ctx.close();
-  }
-
-  /* ===================== Book a Handyman on the homepage (guest) ===================== */
-  {
-    const { ctx, page, state, errors } = await open(browser, { width: 390, height: 844 });
-    await ready(page);
-    await page.locator("[data-home-tab='handyman']").tap();
-    const booker = page.locator("[data-home-booking] [data-handyman-booker]");
-    await booker.waitFor({ timeout: 10000 });
-    await shot(page, "handyman-1");
-    await page.locator("[data-shortcut='Replace faucet']").tap();
-    await fillAddress(booker, { line1: "21 Pine Rd", city: "Farmingdale", zip: "11735" });
-    await page.locator("[data-action='to-step-2']").tap();
-    await booker.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-    await page.waitForTimeout(400);
-    const taken = booker.locator("[data-time='15:30']");
-    check("Handyman: step 2 shows the calendar with the taken time disabled", (await booker.getAttribute("data-step")) === "2" && (await taken.isDisabled()) && /line-through/.test(await taken.evaluate((e) => getComputedStyle(e).textDecorationLine)));
-    check("Handyman: nothing held before Continue", state.holds.length === 0);
-    const top = await booker.evaluate((e) => e.getBoundingClientRect().top);
-    check("Handyman: step 2 starts in view", top >= 0 && top < 844, `top ${Math.round(top)}`);
-    await shot(page, "handyman-2");
-    await booker.locator("[data-time='13:00']").tap();
-    await page.locator("[data-action='to-step-3']").tap();
-    // 2026-11-17: the details step (no account needed); signing in stays one tap away.
-    await booker.locator("[data-guest-details]").waitFor({ timeout: 5000 });
-    check("Handyman guest: asks for contact details, not an account", (await booker.locator("[data-guest-details] input[name=phone]").count()) === 1 && (await page.locator("[data-action='create-account']").count()) === 0);
-    check("Continue holds the time (30-minute countdown)", state.holds.length === 1 && state.holds[0].requestedTime === "13:00" && /Held for you · \d+:\d\d/.test(await booker.innerText()), (await booker.locator("[data-hold-note]").innerText().catch(() => "none")));
-    await shot(page, "handyman-3");
-    await booker.locator("[data-guest-details] [data-action='sign-in']").tap();
+    await readyHome(page);
+    const booker = page.locator("[data-home-booker]");
+    await booker.locator(".bk-time[data-time='13:00']").click();
+    await booker.locator("[data-shortcut='Replace faucet']").click();
+    await booker.locator("[data-action='continue-booking']").click();
+    await page.waitForURL(/\/book\/handyman/, { timeout: 15000 });
+    await waitStep(page, 2);
+    check("Continue booking holds the chosen time", state.holds.length >= 1 && state.holds[0].requestedTime === "13:00", JSON.stringify(state.holds.map((x) => x.requestedTime)));
+    const d1 = await draftOf(page);
+    check("the day, time and job came along", d1.time === "13:00" && d1.date === ymd(2) && /Replace an existing faucet/.test(d1.task || "") && d1.timeConfirmed === true, JSON.stringify({ date: d1.date, time: d1.time, task: d1.task }));
+    const head = page.locator("[data-handyman-booker] .bk-head");
+    check("step 2 header: 'Step 2 of 5', 'Where is the job?', a back chevron", (await head.locator(".bk-eyebrow").textContent()).trim() === "Step 2 of 5" && /Where is the job\?/.test(await head.innerText()) && (await head.locator("button[data-action='back'][aria-label='Back'] svg").count()) === 1, (await head.innerText()).replace(/\n/g, " | "));
+    check("no old 'Book a handyman ·' eyebrow and no underlined Back links", !/Book a handyman ·/.test(await page.locator("[data-handyman-booker]").innerText()) && (await page.locator("[data-handyman-booker] button.bk-link:text-is('Back'), [data-handyman-booker] a:text-is('Back')").count()) === 0);
+    check("the held time is shown counting down", /\d+:\d\d/.test(await page.locator("[data-step-where] .bk-summary").innerText()));
+    check("no footer on /book/handyman", (await page.locator("footer").count()) === 0);
+    check("no Call button over the booking steps", (await page.locator("[data-call-button]").count()) === 0);
+    await shot(page, "book-step2");
+    await fillAddress(page, { line1: "21 Pine Rd", city: "Farmingdale", zip: "11735" });
+    await page.locator("[data-action='continue-where']").click();
+    await waitStep(page, 3);
+    const s3 = await page.locator("[data-auth-step]").innerText();
+    check("step 3: Create account, and 'Already have an account? Sign in'", (await page.locator("[data-action='create-account']").isVisible()) && /Already have an account\?/.test(s3) && (await page.locator("[data-action='sign-in']").isVisible()), s3.slice(0, 200));
+    check("step 3 header says 'Step 3 of 5'", (await page.locator(".bk-head .bk-eyebrow").textContent()).trim() === "Step 3 of 5");
+    await page.locator("[data-action='back']").click();
+    await waitStep(page, 2);
+    check("the back chevron returns to the address, which is kept", (await page.locator('input[aria-label="Street address"]').inputValue()) === "21 Pine Rd");
+    await page.locator("[data-action='continue-where']").click();
+    await waitStep(page, 3);
+    await shot(page, "book-step3");
+    await page.locator("[data-action='sign-in']").click();
     await page.waitForURL(/\/signin\?/, { timeout: 10000 });
     const url = new URL(page.url());
-    const draft = await page.evaluate(() => Object.entries(localStorage).concat(Object.entries(sessionStorage)).find(([k]) => /handyman/i.test(k))?.[1] || "");
-    check("I have an account: sign-in with next=/book/handyman", url.pathname === "/signin" && url.searchParams.get("next") === "/book/handyman" && url.searchParams.get("intent") === "handyman");
-    check("the draft (job, address, held time) is saved for the trip", /Replace an existing faucet/.test(draft) && /21 Pine Rd/.test(draft) && /13:00/.test(draft));
-    check("Handyman guest: no page errors", errors.length === 0, errors.join(" | "));
+    check("Sign in: /signin with next=/book/handyman", url.pathname === "/signin" && url.searchParams.get("next") === "/book/handyman" && url.searchParams.get("intent") === "handyman", page.url());
+    const d2 = await draftOf(page);
+    check("the draft (job, address, held time) is saved for the trip", /Replace an existing faucet/.test(d2.task || "") && /21 Pine Rd/.test(JSON.stringify(d2.address || "")) && d2.time === "13:00" && Boolean(d2.holdToken));
+    await page.goBack();
+    await waitStep(page, 3).catch(() => {});
+    await page.locator("[data-action='create-account']").click();
+    await page.waitForURL(/\/signup\?/, { timeout: 10000 });
+    check("Create account: /signup with next=/book/handyman", new URL(page.url()).searchParams.get("next") === "/book/handyman", page.url());
+    check("signed out: no checkout was opened", state.oneTime.length === 0 && state.memberships.length === 0);
+    check("signed out: no page errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
 
-  /* =================== Book a Handyman on the homepage (signed in) =================== */
+  /* ===================== Signed in: service, then checkout ===================== */
   for (const option of ["one_time", "membership"]) {
     const { ctx, page, state, errors } = await open(browser, { width: 390, height: 844, me: customer() });
-    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-    await page.locator("[data-home-booking]").waitFor({ timeout: 20000 });
-    await page.locator("[data-home-tab='free']").click();
-    await page.locator("[data-home-booking] input[name=name]").waitFor({ timeout: 10000 });
-    await page.waitForTimeout(300);
-    check(`signed in (${option}): Free Visit knows who they are`, (await page.locator("[data-home-booking] input[name=name]").inputValue()) === "Dana Lopez");
-    await page.locator("[data-home-tab='handyman']").tap();
-    const booker = page.locator("[data-home-booking] [data-handyman-booker]");
-    await booker.waitFor({ timeout: 10000 });
-    await page.locator("[data-shortcut='Patch drywall']").tap();
-    check(`signed in (${option}): their saved home is offered`, (await booker.locator("[data-input=home]").inputValue()) === "a1");
-    await page.locator("[data-action='to-step-2']").tap();
-    await booker.locator(".bk-day[aria-pressed=true]").waitFor({ timeout: 10000 });
-    await page.waitForTimeout(400);
-    await page.locator("[data-action='to-step-3']").tap();
-    await booker.locator(`[data-option='${option}']`).waitFor({ timeout: 8000 });
-    check(`signed in (${option}): straight to how to book, time held`, (await booker.getAttribute("data-step")) === "4" && state.holds.length === 1);
-    await booker.locator(`[data-option='${option}']`).tap();
-    await shot(page, `handyman-4-${option}`);
-    await page.locator("[data-action='book-handyman']").tap();
+    await readyHome(page);
+    check(`signed in (${option}): no 'Sign in' hint under the homepage booker`, (await page.locator("[data-home-booker] [data-signin-hint]").count()) === 0);
+    await page.locator("[data-home-booker] [data-shortcut='Patch drywall']").click();
+    await page.locator("[data-home-booker] [data-action='continue-booking']").click();
+    await page.waitForURL(/\/book\/handyman/, { timeout: 15000 });
+    await waitStep(page, 4);
+    const svc = await page.locator("[data-step-service]").innerText();
+    check(`signed in (${option}): their saved home is used, straight to 'Step 4 of 5' Choose your service`, /12 Elm St/.test(svc) && (await page.locator(".bk-head .bk-eyebrow").textContent()).trim() === "Step 4 of 5" && /Choose your service/.test(await page.locator(".bk-head").innerText()), svc.slice(0, 200));
+    check(`signed in (${option}): One-Time Visit ($99), Membership and Full Day ($499); no member option`, /One-Time Visit[\s\S]*\$99/.test(svc) && /Membership/.test(svc) && /Full Day[\s\S]*\$499/.test(svc) && (await page.locator("[data-option='member']").count()) === 0, svc.replace(/\n/g, " | "));
+    await page.locator(`[data-option='${option}']`).click();
+    await waitStep(page, 5);
+    check(`signed in (${option}): 'Step 5 of 5' Review and pay`, (await page.locator(".bk-head .bk-eyebrow").textContent()).trim() === "Step 5 of 5" && /Review and pay/.test(await page.locator(".bk-head").innerText()));
+    if (option === "membership") await page.locator("[data-plan='basic']").click();
+    await shot(page, `book-review-${option}`);
+    await page.locator("[data-action='book-handyman']").click();
     await page.waitForURL(/checkout\.stripe\.test/, { timeout: 10000 });
     if (option === "one_time") {
       const sent = state.oneTime[0] || {};
-      check("One-Time Visit: checkout returns to /book/handyman, one request id, the hold", state.oneTime.length === 1 && sent.returnTo === "handyman" && sent.addressId === "a1" && !!sent.clientRequestId && /^h1\./.test(sent.holdToken || ""), JSON.stringify(sent));
+      check("One-Time Visit: one checkout, returns to /book/handyman, with a request id and the hold", state.oneTime.length === 1 && sent.returnTo === "handyman" && sent.addressId === "a1" && !!sent.clientRequestId && /^h\d+\./.test(sent.holdToken || ""), JSON.stringify(sent));
     } else {
       const sent = state.memberships[0] || {};
-      check("Membership: checkout returns to /book/handyman, monthly", state.memberships.length === 1 && sent.returnTo === "handyman" && sent.billingCycle === "monthly" && sent.addressId === "a1", JSON.stringify(sent));
+      check("Membership: the first visit is saved, then one checkout returning to /book/handyman, monthly", state.firstVisitDrafts.length === 1 && state.memberships.length === 1 && sent.returnTo === "handyman" && sent.billingCycle === "monthly" && sent.addressId === "a1" && sent.firstVisit?.draftId === "fvd1", JSON.stringify(sent));
     }
     check(`signed in (${option}): no page errors`, errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+
+  /* ===================== A member: the included visit, never a lead time ===================== */
+  {
+    const member = customer({ addresses: [{ ...ADDRESS, hasActiveSubscription: true, plan: "plus" }] });
+    const { ctx, page, state, errors } = await open(browser, { width: 390, height: 844, me: member });
+    await readyHome(page);
+    await page.locator("#bk-task").fill("Patch a hole in the hallway wall");
+    await page.locator("[data-home-booker] [data-action='continue-booking']").click();
+    await page.waitForURL(/\/book\/handyman/, { timeout: 15000 });
+    // A time too soon for a member visit: the next open time is picked (step 1); a later one goes straight to the service.
+    await page.waitForFunction(() => ["1", "4"].includes(document.querySelector("[data-handyman-booker]")?.getAttribute("data-step") || ""), null, { timeout: 15000 });
+    if ((await stepOf(page)) === "1") {
+      await page.locator("[data-handyman-booker] .bk-time[aria-pressed=true]").waitFor({ timeout: 10000 });
+      check("member: a time too soon is replaced by the next open time, with no lead-time wording", !LEAD_WORDS.test(await page.locator("body").innerText()) && /next open time/.test(await page.locator(".bk-banner").first().innerText()));
+      await page.locator("[data-handyman-booker] [data-action='continue-booking']").click();
+      await waitStep(page, 4);
+    }
+    const svc = await page.locator("[data-step-service]").innerText();
+    check("member: 'Member visit · Included' is the visit choice; no One-Time or new membership", /Member visit/.test(await page.locator("[data-option='member'] .bk-option-name").innerText()) && /Included/.test(await page.locator("[data-option='member'] .bk-option-price").innerText()) && (await page.locator("[data-option='one_time'], [data-option='membership']").count()) === 0, svc.replace(/\n/g, " | "));
+    check("member: no lead-time wording on Choose your service", !LEAD_WORDS.test(svc));
+    await page.locator("[data-option='member']").click();
+    await waitStep(page, 5);
+    check("member review: included, nothing to pay", /Included/i.test(await page.locator("[data-review]").innerText()) && /Book my visit/.test(await page.locator("[data-action='book-handyman']").innerText()));
+    await page.locator("[data-action='book-handyman']").click();
+    await page.locator("[data-handyman-done]").waitFor({ timeout: 10000 });
+    check("member: booked with the included visit, no checkout", state.bookings.length === 1 && state.bookings[0].addressId === "a1" && state.oneTime.length === 0 && state.memberships.length === 0);
+    check("member: no lead-time wording anywhere on the way", !LEAD_WORDS.test(await page.locator("body").innerText()));
+    check("member: no page errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
 
@@ -460,7 +378,11 @@ async function ready(page) {
     const { ctx, page, errors } = await open(browser, { width: 390, height: 844 });
     await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
     await page.locator(sel).waitFor({ timeout: 20000 });
-    check(`${path}: still its own page, with its own h1 and full layout`, (await page.locator("h1").count()) === 1 && (await page.locator(`${sel}.bk--embedded`).count()) === 0 && (await page.locator("[data-home-booking]").count()) === 0);
+    check(`${path}: its own page, one h1, not the embedded layout`, (await page.locator("h1").count()) === 1 && (await page.locator(`${sel}.bk--embedded`).count()) === 0 && (await page.locator("[data-home-booker]").count()) === 0);
+    if (path === "/book/handyman") {
+      check("/book/handyman opens at 'Step 1 of 5' Pick a time, no back button yet", (await page.locator(".bk-head .bk-eyebrow").textContent()).trim() === "Step 1 of 5" && /Pick a time/.test(await page.locator("h1").innerText()) && (await page.locator("[data-action='back']").count()) === 0);
+      check("/book/handyman: Continue (not Continue booking) on its own page", (await page.locator("[data-action='continue-booking']").innerText()).trim() === "Continue");
+    }
     check(`${path}: no page errors`, errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
@@ -468,14 +390,14 @@ async function ready(page) {
   /* ============================ Tablet and desktop ============================ */
   for (const [w, h] of [[768, 1024], [1024, 768], [1440, 900], [1920, 1080], [2560, 1440]]) {
     const { ctx, page, errors } = await open(browser, { width: w, height: h });
-    await ready(page);
+    await readyHome(page);
     const m = await page.evaluate(() => {
-      const r = document.querySelector("[data-home-booking]").getBoundingClientRect();
-      const s = document.querySelector("[data-action='review-free-visit']").getBoundingClientRect();
-      return { left: r.left, right: r.right, vw: innerWidth, vh: innerHeight, tabsTop: document.querySelector(".hb-tabs").getBoundingClientRect().top, submit: s.bottom };
+      const r = document.querySelector("[data-home-booker]").getBoundingClientRect();
+      const c = document.querySelector("[data-home-booker] [data-action='continue-booking']").getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, vw: innerWidth, vh: innerHeight, cont: c.bottom };
     });
-    check(`${w}x${h}: panel inside the page, tabs in the first screen`, m.left >= 0 && m.right <= m.vw && m.tabsTop < m.vh, JSON.stringify(m));
-    if (w >= 1440) check(`${w}x${h}: the Request button in the first screen`, m.submit <= m.vh, `${Math.round(m.submit)} of ${m.vh}`);
+    check(`${w}x${h}: the booker inside the page, starting in the first screen`, m.left >= 0 && m.right <= m.vw && m.top < m.vh, JSON.stringify(m));
+    if (w >= 1440) check(`${w}x${h}: Continue booking in the first screen`, m.cont <= m.vh, `${Math.round(m.cont)} of ${m.vh}`);
     check(`${w}x${h}: no sideways scroll`, await noSideScroll(page));
     check(`${w}x${h}: no page errors`, errors.length === 0, errors.join(" | "));
     await shot(page, `desk-${w}`);
@@ -484,7 +406,7 @@ async function ready(page) {
 
   /* ======================== The floating Call button ======================== */
   for (const [w, h, label] of [[360, 740, "Android"], [390, 844, "iPhone"], [820, 1180, "tablet"], [1440, 900, "desktop"]]) {
-    for (const path of ["/", "/book/free", "/book/handyman", "/membership/plans", "/signup"]) {
+    for (const path of ["/", "/book/free", "/membership/plans", "/signup"]) {
       const { ctx, page, errors } = await open(browser, { width: w, height: h });
       await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
       await page.waitForTimeout(500);
@@ -499,7 +421,6 @@ async function ready(page) {
       });
       const ok = m && m.href === "tel:+16315991363" && m.position === "fixed" && m.w >= 43.5 && m.h >= 43.5 && m.left < 30 && m.bottom >= 0 && m.bottom < 140 && !m.overlapsChat && m.dotW <= (w >= 1024 ? 120 : 44);
       check(`call (${label} ${path}): small, bottom-left, 44px target, dials the business line, clear of the chat`, ok, JSON.stringify(m));
-      // It never sits, visible, over something to tap - at the top of the page or scrolled through it.
       const covers = [];
       for (const y of [0, 300, 700, 1200]) {
         await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
@@ -518,7 +439,6 @@ async function ready(page) {
       }
       check(`call (${label} ${path}): never visible over a button, link or field`, covers.length === 0, covers.join(" | "));
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.waitForTimeout(250);
       if (path === "/") await shot(page, `call-${label}`);
       check(`call (${label} ${path}): no page errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
@@ -526,13 +446,13 @@ async function ready(page) {
   }
   {
     const { ctx, page } = await open(browser, { width: 390, height: 844 });
-    await ready(page);
-    await page.locator("[data-home-booking] input[name=email]").focus();
-    check("call: steps aside while a field is being typed in", !(await page.locator("[data-call-button]").isVisible()));
-    await page.locator("[data-home-booking] input[name=email]").blur();
-    await page.waitForTimeout(50);
+    await readyHome(page);
+    await page.locator("#bk-task").focus();
+    await page.waitForTimeout(100);
+    check("call: steps aside while the job is being typed", !(await page.locator("[data-call-button]").isVisible()));
+    await page.locator("#bk-task").blur();
+    await page.waitForTimeout(100);
     check("call: comes back when typing ends", await page.locator("[data-call-button]").isVisible());
-    // /event is the staff surface anyone can open (signed out, /admin sends you to the customer sign-in page).
     await page.goto(`${BASE}/event`, { waitUntil: "networkidle" });
     await page.waitForTimeout(500);
     check("call: not on staff pages (the event kiosk)", new URL(page.url()).pathname === "/event" && (await page.locator("[data-call-button]").count()) === 0, page.url());
@@ -540,6 +460,7 @@ async function ready(page) {
   }
 
   await browser.close();
+  check("network jail: no request went to a host outside the local stack", outside.size === 0, [...outside].join(", "));
   const passed = results.filter(Boolean).length;
   console.log(`\n${passed}/${results.length} passed`);
   process.exit(passed === results.length ? 0 : 1);

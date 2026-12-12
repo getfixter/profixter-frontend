@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import API from "@/lib/api";
 import {
@@ -127,7 +128,8 @@ export default function ChangePlanSheet({
   const upgrade = preview?.changeType === "upgrade";
   const cycleWord = cycle === "annual" ? "year" : "month";
 
-  return (
+  // Portalled: an ancestor with a transform (a press or entrance animation) would trap a fixed overlay.
+  return createPortal(
     <div
       className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
       onClick={() => !busy && onClose()}
@@ -248,6 +250,7 @@ export default function ChangePlanSheet({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
