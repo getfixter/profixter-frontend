@@ -213,18 +213,20 @@ async function publicSection() {
 
     // The definitive comparison.
     const cards = page.locator("[data-plan-card]");
-    const cardTexts = await cards.allInnerTexts();
-    check(W("four plan cards: Basic, Plus, Premium, Elite"), cardTexts.length === 4 && ["Basic", "Plus", "Premium", "Elite"].every((n, i) => cardTexts[i].includes(n)), cardTexts.map((t) => t.split("\n")[0]).join(","));
+    // Plan columns of the one compact table (2026-12-12); textContent includes the price of the cycle not shown.
+    const cardTexts = await cards.evaluateAll((els) => els.map((e) => e.textContent));
+    check(W("four plan columns: Basic, Plus, Premium, Elite"), cardTexts.length === 4 && ["Basic", "Plus", "Premium", "Elite"].every((n, i) => cardTexts[i].includes(n)), cardTexts.map((t) => t.split("\n")[0]).join(","));
     check(W("current monthly prices unchanged ($149/$249/$349/$499)"), PRICES.every((p, i) => cardTexts[i] && cardTexts[i].includes(p)), cardTexts.map((t) => (t.match(/\$[\d,]+/g) || []).join(" ")).join(" | "));
     check(W("current annual prices unchanged ($1,490/$2,490/$3,490/$4,990)"), ANNUAL.every((p, i) => cardTexts[i] && cardTexts[i].includes(p)), cardTexts.map((t) => (t.match(/\$[\d,]+/g) || []).join(" ")).join(" | "));
-    const matrix = await page.locator(".pc-matrix").innerText();
-    check(W("store pickup: trip charge on Basic and Plus, included on Premium and Elite"), /Store pickup[\s\S]*Trip charge[\s\S]*Trip charge[\s\S]*Included[\s\S]*Included/.test(matrix), matrix.slice(0, 400));
-    const fullDayRow = await page.locator('[data-row="fullDay"], .pc-row:has-text("Full Day")').first().innerText().catch(() => "");
+    const pickup = await page.locator('[data-row="storePickup"] [data-cell]').evaluateAll((els) => els.map((e) => (e.querySelector('[aria-label="Included"]') ? "Included" : e.textContent.replace(/^\w+: /, "").trim())));
+    check(W("store pickup: trip charge on Basic and Plus, included on Premium and Elite"), JSON.stringify(pickup) === JSON.stringify(["Trip charge", "Trip charge", "Included", "Included"]), JSON.stringify(pickup));
+    check(W("one table, no pricing cards, one primary button"), (await page.locator(".pt-grid").count()) === 1 && (await page.locator(".pc-plan, .pc-plans").count()) === 0 && (await page.locator(".pt-cta").count()) === 1);
+    const fullDayRow = await page.locator('[data-row="fullDay"]').first().innerText().catch(() => "");
     const emergencyRow = await page.locator('[data-row="priority"]').first().innerText().catch(() => "");
     check(W("Elite: one included Full Day a month"), /1\s*\/\s*month|1 a month|1\/mo/i.test(fullDayRow), fullDayRow);
     check(W("emergency visit: one a month on Premium and Elite"), (emergencyRow.match(/1\s*\/\s*month|1\/mo/gi) || []).length >= 1, emergencyRow);
-    check(W("no sideways scroll, no carousel on the comparison"), (await noSideScroll(page)) <= 1 && (await page.locator('.pc-matrix [style*="overflow-x"], [data-carousel], .swiper').count()) === 0, String(await noSideScroll(page)));
-    const geo = await page.evaluate(() => ({ head: document.querySelector(".pc-colheads").getBoundingClientRect().bottom, label: document.querySelector(".pc-row__label").getBoundingClientRect().top }));
+    check(W("no sideways scroll, no carousel on the comparison"), (await noSideScroll(page)) <= 1 && (await page.locator('.pt-grid [style*="overflow-x"], [data-carousel], .swiper').count()) === 0, String(await noSideScroll(page)));
+    const geo = await page.evaluate(() => ({ head: document.querySelector(".pt-row--head").getBoundingClientRect().bottom, label: document.querySelector('[data-row="visits"] .pt-label').getBoundingClientRect().top }));
     check(W("the plan-name row never covers the first row's label"), geo.head <= geo.label + 1, JSON.stringify(geo));
     check(W("no member lead-time wording on the plan comparison"), !/7 days|days ahead|days out/i.test(await page.locator("body").innerText()));
     const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");

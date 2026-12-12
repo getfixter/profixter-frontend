@@ -151,21 +151,24 @@ export function annualPrice(plan: Plan): number {
 }
 
 /**
- * The definitive comparison (/membership/plans, mobile redesign 2026-12): one
- * row per practical difference, one short cell per plan, so all four plans
- * fit a phone's width side by side with no sideways scrolling. Same facts as
- * BENEFIT_ROWS above (each cell is checked against the system the same way).
+ * The definitive comparison (/membership/plans, compact table 2026-12-12): one
+ * row per practical difference, one tiny cell per plan, so all four plans fit
+ * a phone's width side by side with no sideways scrolling. `true` draws a
+ * check, `false` a faint dash, a string is a short value. The note sits behind
+ * the row's (i) button. Same facts as BENEFIT_ROWS above, each checked
+ * against the system the same way. Never state a member lead time here.
  */
-export type CompareRow = { id: string; label: string; note?: string; cells: Record<PlanName, string> };
-const ALL = (v: string): Record<PlanName, string> => ({ Basic: v, Plus: v, Premium: v, Elite: v });
-export const NOT_INCLUDED = "—";
+export type CompareCell = boolean | string;
+export type CompareIcon = "clock" | "calendar" | "box" | "cart" | "bolt" | "sun" | "tag" | "team";
+export type CompareRow = { id: string; label: string; icon: CompareIcon; note?: string; cells: Record<PlanName, CompareCell> };
+const ALL = (v: CompareCell): Record<PlanName, CompareCell> => ({ Basic: v, Plus: v, Premium: v, Elite: v });
 export const COMPARE_ROWS: CompareRow[] = [
-  { id: "visits", label: "Visit length", note: "Labor for small repairs, mounting, fixtures, drywall, doors and caulking.", cells: ALL("90 min") },
-  { id: "pace", label: "Visits booked at a time", note: "Book as often as you need.", cells: { Basic: "1", Plus: "2", Premium: "2", Elite: "2" } },
-  { id: "supplies", label: "Small supplies", note: "Screws, anchors, caulk and sealant.", cells: { Basic: NOT_INCLUDED, Plus: "Included", Premium: "Included", Elite: "Included" } },
-  { id: "storePickup", label: "Store pickup", note: "A trip to the hardware store when the job needs parts.", cells: { Basic: "Trip charge", Plus: "Trip charge", Premium: "Included", Elite: "Included" } },
-  { id: "priority", label: "Emergency visit", note: "A Priority Visit for something that can't wait. Subject to availability.", cells: { Basic: NOT_INCLUDED, Plus: NOT_INCLUDED, Premium: "1 / month", Elite: "1 / month" } },
-  { id: "fullDay", label: "Full Day", note: "One Fixter for up to 8 hours on a bigger list.", cells: { Basic: NOT_INCLUDED, Plus: NOT_INCLUDED, Premium: NOT_INCLUDED, Elite: "1 / month" } },
-  { id: "projects", label: "Larger projects", cells: { Basic: NOT_INCLUDED, Plus: NOT_INCLUDED, Premium: NOT_INCLUDED, Elite: "10% off" } },
-  { id: "team", label: "Same local team", cells: ALL("Yes") },
+  { id: "visits", label: "90-min repair visits", icon: "clock", note: "Labor for small repairs, mounting, fixtures, drywall, doors and caulking. Book as often as you need.", cells: ALL(true) },
+  { id: "pace", label: "Visits booked at once", icon: "calendar", note: "How many upcoming visits you can have on the calendar at the same time. Book again as soon as one is done.", cells: { Basic: "1", Plus: "2", Premium: "2", Elite: "2" } },
+  { id: "supplies", label: "Small supplies", icon: "box", note: "Screws, anchors, caulk and sealant are included. Fixtures, appliances and project materials are quoted separately.", cells: { Basic: false, Plus: true, Premium: true, Elite: true } },
+  { id: "storePickup", label: "Store pickup", icon: "cart", note: "A trip to the hardware store when the job needs parts. Included on Premium and Elite; Basic and Plus pay a trip charge.", cells: { Basic: "Trip charge", Plus: "Trip charge", Premium: true, Elite: true } },
+  { id: "priority", label: "Emergency visit", icon: "bolt", note: "A Priority Visit for something that can't wait, one a month. Subject to availability.", cells: { Basic: false, Plus: false, Premium: "1/mo", Elite: "1/mo" } },
+  { id: "fullDay", label: "Full Day", icon: "sun", note: "One Fixter for up to 8 hours on a bigger list, one a month.", cells: { Basic: false, Plus: false, Premium: false, Elite: "1/mo" } },
+  { id: "projects", label: "Larger projects", icon: "tag", note: "10% off larger projects Profixter quotes for your home.", cells: { Basic: false, Plus: false, Premium: false, Elite: "10% off" } },
+  { id: "team", label: "Same local team", icon: "team", cells: ALL(true) },
 ];

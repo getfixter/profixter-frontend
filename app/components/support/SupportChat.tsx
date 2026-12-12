@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
+import { useNoFloatZone } from "@/lib/useNoFloatZone";
 import { useAuth } from "@/lib/useAuth";
 import { trackEvent } from "@/lib/analytics";
 import styles from "./SupportChat.module.css";
@@ -121,6 +122,8 @@ export default function SupportChat({ bottomOffset }: SupportChatProps) {
 }
 
 function SupportChatInner({ bottomOffset }: SupportChatProps) {
+  // Content marked data-no-float (the plan comparison) is on screen: the launcher steps aside.
+  const noFloat = useNoFloatZone(usePathname());
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -414,7 +417,7 @@ function SupportChatInner({ bottomOffset }: SupportChatProps) {
 
   return (
     <div className={styles.root} style={rootStyle} data-support-chat="">
-      {!open && !pageTyping && (
+      {!open && !pageTyping && !noFloat && (
         <button
           ref={launcherRef}
           type="button"

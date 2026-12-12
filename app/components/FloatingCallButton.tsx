@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { BUSINESS_PHONE_E164 } from "@/lib/seo";
 import { surfaceFor } from "@/lib/surface";
+import { useNoFloatZone } from "@/lib/useNoFloatZone";
 
 /**
  * A small Call button in the bottom-left corner of every customer page
@@ -39,6 +40,8 @@ function CallButton({ pathname }: { pathname: string }) {
   const [typing, setTyping] = useState(false);
   const [covering, setCovering] = useState(false);
   const ref = useRef<HTMLAnchorElement>(null);
+  // Content marked data-no-float (the plan comparison) is on screen: stay out of its way.
+  const noFloat = useNoFloatZone(pathname);
 
   useEffect(() => {
     const sync = () => setTyping(Boolean(document.activeElement?.matches?.(TYPING)));
@@ -91,7 +94,7 @@ function CallButton({ pathname }: { pathname: string }) {
   }, [pathname]);
 
   return (
-    <a ref={ref} href={HREF} className="pf-call" data-call-button data-typing={typing ? "1" : undefined} data-covering={covering ? "1" : undefined}>
+    <a ref={ref} href={HREF} className="pf-call" data-call-button data-typing={typing ? "1" : undefined} data-covering={covering || noFloat ? "1" : undefined}>
       <span className="pf-call__dot">
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />

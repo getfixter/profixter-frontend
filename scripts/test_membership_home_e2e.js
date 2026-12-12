@@ -115,7 +115,11 @@ async function runPurchase(browser, db, kind, phoneDigits) {
   await page.locator('[data-plan-card="plus"]').waitFor();
   const plansHtml = await (await fetch(`${BASE}/membership/plans`)).text();
   check(W("the plan comparison's server HTML has all four monthly and annual prices"), ["$149", "$249", "$349", "$499", "$1,490", "$2,490", "$3,490", "$4,990"].every((p) => plansHtml.includes(p)));
-  check(W("monthly and annual both shown, no switch"), (await page.locator('[data-price="plus"]').innerText()).includes("249") && (await page.locator('[data-annual-price="plus"]').innerText()).includes("2,490") && (await page.locator("[data-cycle]").count()) === 0);
+  // One compact table with a Monthly/Annual switch (2026-12-12): monthly first, annual one tap away.
+  check(W("monthly shown first; the switch shows annual"), (await page.locator('[data-price="plus"]').innerText()).includes("249") && (await page.locator('[data-cycle="annual"]').count()) === 1);
+  await page.locator('[data-cycle="annual"]').click();
+  check(W("annual: $2,490/yr for Plus"), (await page.locator('[data-annual-price="plus"]').innerText()).includes("2,490"));
+  await page.locator('[data-cycle="monthly"]').click();
   check(W("One-Time Visit and Full Day keep their booking path (/book/handyman)"), (await page.locator('a[data-action="book-one-time"][href="/book/handyman"]').count()) === 1 && (await page.locator('a[data-action="book-full-day"][href="/book/handyman"]').count()) === 1);
   await page.locator('[data-plan-card="plus"]').scrollIntoViewIfNeeded();
   await sleep(700);
